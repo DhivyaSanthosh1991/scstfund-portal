@@ -55,8 +55,9 @@ html[data-lang="ta"] .en{display:none!important}
 
 /* hero */
 .hero{background:linear-gradient(180deg,var(--bg),#fff);padding:clamp(36px,6vw,76px) 0 clamp(36px,5vw,64px);border-bottom:1px solid var(--line)}
-.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:44px;align-items:start}
-@media(max-width:900px){.hero .wrap{grid-template-columns:1fr;gap:30px}}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;grid-template-areas:"intro check" "ready check";gap:30px 44px;align-items:start}
+.hero .intro{grid-area:intro}.hero .check{grid-area:check}.hero .ready{grid-area:ready}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr;grid-template-areas:"intro" "check" "ready";gap:30px}}
 .eyebrow{font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:10px}
 .eyebrow::before{content:"";width:28px;height:3px;background:var(--gold);border-radius:2px}
 .lead{font-size:clamp(17px,2vw,19px);color:var(--muted);margin:18px 0 26px;max-width:56ch}
@@ -120,6 +121,12 @@ section{padding:clamp(44px,6vw,80px) 0}
 .docs li{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
 .docs li::before{content:"✓";color:var(--green);font-weight:700}
 
+.ready{padding:20px}
+.ready h2{font-size:20px;margin-bottom:12px}
+.ready .docs{grid-template-columns:1fr;gap:8px}
+.ready .docs li{padding:10px 12px;border:0;background:var(--bg);font-size:15px}
+.ready .hint{font-size:13.5px;color:var(--muted);margin-top:12px}
+
 /* terms */
 .terms{counter-reset:t;list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .terms li{counter-increment:t;display:grid;grid-template-columns:36px 1fr;gap:12px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
@@ -170,7 +177,7 @@ footer img{height:36px;background:#fff;padding:4px 8px;border-radius:6px;display
 <main id="main">
 <section class="hero" aria-labelledby="h-title">
   <div class="wrap">
-    <div>
+    <div class="intro">
       <div class="eyebrow"><span class="en">Government of Tamil Nadu · StartupTN</span><span class="ta">தமிழ்நாடு அரசு · ஸ்டார்ட்அப்டிஎன்</span></div>
       <h1 id="h-title">
         <span class="en">Equity funding for startups led by SC/ST founders</span>
@@ -197,6 +204,18 @@ footer img{height:36px;background:#fff;padding:4px 8px;border-radius:6px;display
       <form id="checker" novalidate></form>
       <div id="result" class="result wait" role="status" aria-live="polite"></div>
     </aside>
+
+    <div class="ready card" id="documents">
+      <h2><span class="en">Keep these ready</span><span class="ta">இவற்றைத் தயாராக வைத்திருங்கள்</span></h2>
+      <ul class="docs">
+        <li><span><span class="en">Community certificate for each SC/ST founder</span><span class="ta">ஒவ்வொரு பட்டியலின/பழங்குடியின நிறுவனருக்கும் சமூகச் சான்றிதழ்</span></span></li>
+        <li><span><span class="en">Certificate of incorporation</span><span class="ta">நிறுவனப் பதிவுச் சான்றிதழ்</span></span></li>
+        <li><span><span class="en">Shareholding pattern or cap table</span><span class="ta">பங்குதாரர் விவரம் (cap table)</span></span></li>
+        <li><span><span class="en">Pitch deck</span><span class="ta">விளக்கக் காட்சி (pitch deck)</span></span></li>
+        <li><span><span class="en">Financial statements, if available</span><span class="ta">நிதி அறிக்கைகள், இருந்தால்</span></span></li>
+      </ul>
+      <p class="hint"><span class="en">PDF, JPG or PNG, up to 10 MB each. The form reads your uploaded files and suggests answers, so you type less. You can save and come back later with the same email.</span><span class="ta">PDF, JPG அல்லது PNG, ஒவ்வொன்றும் 10 MB வரை. நீங்கள் பதிவேற்றும் கோப்புகளைப் படித்து படிவம் பதில்களைப் பரிந்துரைக்கும். அதே மின்னஞ்சலுடன் பின்னர் வந்து தொடரலாம்.</span></p>
+    </div>
   </div>
 </section>
 
@@ -278,25 +297,8 @@ footer img{height:36px;background:#fff;padding:4px 8px;border-radius:6px;display
   </div>
 </section>
 
-<section id="documents" class="alt" aria-labelledby="d-title">
-  <div class="wrap">
-    <div class="sec-h">
-      <h2 id="d-title"><span class="en">Keep these ready</span><span class="ta">இவற்றைத் தயாராக வைத்திருங்கள்</span></h2>
-      <p><span class="en">The form reads your uploaded files and suggests answers, so you type less. You can save and come back later with the same email.</span><span class="ta">நீங்கள் பதிவேற்றும் கோப்புகளைப் படித்து படிவம் பதில்களைப் பரிந்துரைக்கும், எனவே குறைவாக தட்டச்சு செய்தால் போதும். அதே மின்னஞ்சலுடன் பின்னர் வந்து தொடரலாம்.</span></p>
-    </div>
-    <ul class="docs">
-      <li><span><span class="en">Community certificate for each SC/ST founder</span><span class="ta">ஒவ்வொரு பட்டியலின/பழங்குடியின நிறுவனருக்கும் சமூகச் சான்றிதழ்</span></span></li>
-      <li><span><span class="en">Certificate of incorporation</span><span class="ta">நிறுவனப் பதிவுச் சான்றிதழ்</span></span></li>
-      <li><span><span class="en">Shareholding pattern or cap table</span><span class="ta">பங்குதாரர் விவரம் (cap table)</span></span></li>
-      <li><span><span class="en">Pitch deck</span><span class="ta">விளக்கக் காட்சி (pitch deck)</span></span></li>
-      <li><span><span class="en">Financial statements, if available</span><span class="ta">நிதி அறிக்கைகள், இருந்தால்</span></span></li>
-      <li><span><span class="en">PDF, JPG or PNG files, up to 10 MB each</span><span class="ta">PDF, JPG அல்லது PNG கோப்புகள், ஒவ்வொன்றும் 10 MB வரை</span></span></li>
-    </ul>
-    <div class="cta" style="margin-top:26px"><a class="btn btn-primary" href="apply/"><span class="en">Start your application</span><span class="ta">விண்ணப்பத்தைத் தொடங்குங்கள்</span></a></div>
-  </div>
-</section>
 
-<section id="terms" aria-labelledby="t-title">
+<section id="terms" class="alt" aria-labelledby="t-title">
   <div class="wrap">
     <div class="sec-h"><h2 id="t-title"><span class="en">Terms and conditions</span><span class="ta">விதிமுறைகளும் நிபந்தனைகளும்</span></h2></div>
     <ol class="terms">
@@ -312,7 +314,7 @@ footer img{height:36px;background:#fff;padding:4px 8px;border-radius:6px;display
   </div>
 </section>
 
-<section id="faq" class="alt" aria-labelledby="f-title">
+<section id="faq" aria-labelledby="f-title">
   <div class="wrap" style="max-width:860px">
     <div class="sec-h"><h2 id="f-title"><span class="en">Common questions</span><span class="ta">பொதுவான கேள்விகள்</span></h2></div>
     <details><summary><span><span class="en">Does exactly 50% SC/ST ownership qualify?</span><span class="ta">சரியாக 50% பங்கு இருந்தால் தகுதி உண்டா?</span></span></summary><div class="a"><span class="en">No. More than 50% of the equity must belong to SC/ST founders, and control must also rest with SC/ST shareholders.</span><span class="ta">இல்லை. 50 சதவீதத்திற்கும் அதிகமான பங்கு பட்டியலின/பழங்குடியின நிறுவனர்களிடம் இருக்க வேண்டும்; கட்டுப்பாடும் அவர்களிடமே இருக்க வேண்டும்.</span></div></details>
