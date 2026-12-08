@@ -67,6 +67,9 @@ html[data-lang="ta"] .en{display:none!important}
 .fact span{font-size:13.5px;color:var(--muted)}
 @media(max-width:520px){.facts{grid-template-columns:1fr}}
 
+.only-narrow{display:none}
+@media(max-width:900px){.only-narrow{display:inline-flex}}
+
 /* checker */
 .check{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 8px 28px rgba(36,51,132,.08)}
 .check h2{font-size:21px;margin-bottom:4px}
@@ -134,7 +137,7 @@ details .a{padding:0 18px 16px;color:var(--muted)}
 .band{background:var(--navy-d);color:#fff;text-align:center;padding:clamp(40px,5vw,64px) 0}
 .band h2{color:#fff}
 .band p{color:#D4D9F2;margin:12px auto 24px;max-width:56ch}
-.contact{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.contact{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
 @media(max-width:800px){.contact{grid-template-columns:1fr}}
 .contact .card b{display:block;font-size:17px}
 .contact a{font-weight:600;font-size:18px;text-decoration:none}
@@ -179,7 +182,7 @@ footer img{height:36px;background:#fff;padding:4px 8px;border-radius:6px;display
       </p>
       <div class="cta">
         <a class="btn btn-gold" href="apply/"><span class="en">Apply for funding</span><span class="ta">நிதிக்கு விண்ணப்பிக்க</span></a>
-        <a class="btn" href="#check"><span class="en">Check if you qualify</span><span class="ta">தகுதியைச் சரிபார்க்க</span></a>
+        <a class="btn only-narrow" href="#check"><span class="en">Check if you qualify</span><span class="ta">தகுதியைச் சரிபார்க்க</span></a>
       </div>
       <div class="facts">
         <div class="fact"><b>&gt; 50%</b><span><span class="en">of equity with SC/ST founders</span><span class="ta">பங்கு பட்டியலின/பழங்குடியின நிறுவனர்களிடம்</span></span></div>
@@ -332,9 +335,13 @@ footer img{height:36px;background:#fff;padding:4px 8px;border-radius:6px;display
   <div class="wrap">
     <div class="sec-h"><h2 id="k-title"><span class="en">Contact the fund team</span><span class="ta">நிதிக் குழுவைத் தொடர்புகொள்ள</span></h2></div>
     <div class="contact">
-      <div class="card"><b>Venkadeswari</b><p><span class="en">Phone</span><span class="ta">தொலைபேசி</span></p><a href="tel:+918438247485">84382 47485</a></div>
-      <div class="card"><b><span class="en">Nagathilagam</span><span class="ta">மு. நாகதிலகம்</span></b><p><span class="en">Phone</span><span class="ta">தொலைபேசி</span></p><a href="tel:+916383473862">63834 73862</a></div>
-      <div class="card"><b><span class="en">Email</span><span class="ta">மின்னஞ்சல்</span></b><p><span class="en">Write to us</span><span class="ta">எங்களுக்கு எழுதுங்கள்</span></p><a href="mailto:scstfund@startuptn.in">scstfund@startuptn.in</a></div>
+      <div class="card"><b><span class="en">StartupTN office</span><span class="ta">ஸ்டார்ட்அப்டிஎன் அலுவலகம்</span></b>
+        <address style="font-style:normal;color:var(--muted);margin:8px 0 12px">
+          <span class="en">StartupTN Office Space, 10th Floor,<br>Chennai Metro Rail Limited Building,<br>Near Nandanam Metro Station,<br>Chennai, Tamil Nadu - 600035</span>
+          <span class="ta">ஸ்டார்ட்அப்டிஎன் அலுவலகம், 10வது தளம்,<br>சென்னை மெட்ரோ ரயில் லிமிடெட் கட்டிடம்,<br>நந்தனம் மெட்ரோ நிலையம் அருகில்,<br>சென்னை, தமிழ்நாடு - 600035</span>
+        </address>
+        <a href="https://www.google.com/maps/search/?api=1&amp;query=Chennai+Metro+Rail+Limited+Building+Nandanam+Chennai+600035" target="_blank" rel="noopener" style="font-size:15px"><span class="en">View on map</span><span class="ta">வரைபடத்தில் பார்க்க</span></a></div>
+      <div class="card"><b><span class="en">Email</span><span class="ta">மின்னஞ்சல்</span></b><p><span class="en">Write to the fund team</span><span class="ta">நிதிக் குழுவிற்கு எழுதுங்கள்</span></p><a href="mailto:scstfund@startuptn.in" style="display:inline-block;margin-top:8px">scstfund@startuptn.in</a></div>
     </div>
   </div>
 </section>
