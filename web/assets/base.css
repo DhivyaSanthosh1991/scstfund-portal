@@ -82,3 +82,6 @@ a{color:var(--accent)}
 .auto-warn{color:var(--danger);margin-top:4px;font-size:13.5px}
 .auto-f input,.auto-f select,.auto-f textarea{border-color:var(--warn)}
 .autotag{color:var(--warn);font-size:12px}
+
+/* logo */
+.brand{display:block;height:46px;width:auto;max-width:100%;background:#fff;padding:5px 10px;border-radius:6px;margin-bottom:8px}

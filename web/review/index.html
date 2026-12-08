@@ -281,7 +281,7 @@ function filterLabel(){
   const st=STEPS[IDX[ui.filter]];return st?PHASES[st.phase].name+' · '+st.short:'';
 }
 function header(){
-  return `<header class="top"><div><div class="eyebrow">StartupTN · TN SC/ST Startup Fund</div><h1>Review Pipeline</h1></div>
+  return `<header class="top"><div><img class="brand" src="../assets/startuptn-logo.png" width="360" height="96" alt="StartupTN, Government of Tamil Nadu"><h1>TN SC/ST Startup Fund: Review Pipeline</h1></div>
     <div class="top-actions">${user?`<span class="who">${esc(staff&&staff.full_name||user.email)}</span>`:''}
     ${staff?`<input class="search" id="q" type="search" placeholder="Search startup, app no., founder" value="${esc(ui.q)}" aria-label="Search applications"><button class="btn btn-sm" data-act="refresh">Refresh</button>`:''}
     ${user?'<button class="btn btn-sm btn-quiet" data-act="signout">Sign out</button>':''}</div></header>`;
