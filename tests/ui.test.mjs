@@ -95,7 +95,7 @@ console.log('Application form');
     defaults: { applications: { status: 'draft', revenue_history: [], funds_raised: [], utilisation: [], milestones: [] }, founders: { has_control: false } },
     rpc: async (name, args, t) => { const a = t.applications[0]; return a.legal_name ? { data: 'SCST-2026-0001', error: null } : { data: null, error: { message: 'Please complete: startup legal name' } }; }
   });
-  const { w, d, errors } = await load('index.html', mock);
+  const { w, d, errors } = await load('apply/index.html', mock);
   await tick(120);
   ok(tables.applications.length === 1 && tables.founders.length === 1, 'signing in creates a draft with one founder');
   ok(d.querySelectorAll('.nav button').length === 8, 'eight sections listed');
@@ -218,7 +218,7 @@ console.log('Document autofill');
     rpc: async () => ({ data: null, error: null }),
     invoke: async (n, a) => ({ data: { kind: a.body.kind, fields: readings[a.body.kind] }, error: null })
   });
-  const { w, d, errors } = await load('index.html', mock);
+  const { w, d, errors } = await load('apply/index.html', mock);
   await tick(120);
   setVal(w, d.getElementById('a-legal_name'), 'Kaveri Agro Pvt Ltd'); await tick(700);
   const upload = async (kind, input) => {

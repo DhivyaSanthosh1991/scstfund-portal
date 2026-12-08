@@ -1,665 +1,411 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Apply — TN SC/ST Startup Fund</title>
-<meta name="description" content="Apply for the Tamil Nadu SC/ST Startup Fund run by StartupTN.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TN SC/ST Startup Fund | StartupTN</title>
+<meta name="description" content="The Tamil Nadu SC/ST Startup Fund invests in startups led by Scheduled Caste and Scheduled Tribe founders. Check eligibility, understand the process and apply online.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="assets/base.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
-/* Layout: a long government application split into sections, with a sticky
-   section list on the left (top on phones), autosave status, and a final
-   checklist that mirrors the server-side submit rules. */
-.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
-.top h1{font-size:26px;font-weight:700;margin-top:4px}
-.top-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
-.save{font-size:12.5px;color:var(--muted)}
-.save.err{color:var(--danger)}
-.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;align-items:start}
-.nav{position:sticky;top:16px;display:flex;flex-direction:column;gap:2px}
-.nav button{display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;border-radius:var(--r);padding:8px 10px;font-size:14px;color:var(--muted)}
-.nav button:hover{background:var(--surface)}
-.nav button.on{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
-.nav .n{font-family:var(--font-mono);font-size:11.5px;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;flex:none}
-.nav button.done .n{background:var(--ok);border-color:var(--ok);color:var(--surface)}
-@media (max-width:860px){
-  .layout{grid-template-columns:1fr}
-  .nav{position:static;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:4px}
-  .nav button{white-space:nowrap;flex:none}
-  .nav button.on{box-shadow:inset 0 -3px 0 var(--accent)}
+:root{
+  --navy:#243384; --navy-d:#18235F; --navy-l:#E9ECF8;
+  --gold:#F5A81C; --gold-l:#FFF4DC; --green:#1B8A44;
+  --ink:#151A2D; --muted:#4D5570; --line:#DCE0EE; --bg:#F6F7FB; --white:#fff; --danger:#B3261E;
+  --r:10px; color-scheme:light;
 }
-.section{display:flex;flex-direction:column;gap:16px}
-.section-h h2{font-size:21px;font-weight:600}
-.section-h p{margin:6px 0 0;color:var(--muted);max-width:68ch}
-.pager{display:flex;justify-content:space-between;gap:10px;margin-top:6px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+body{margin:0;font:16px/1.6 Inter,"Noto Sans Tamil",system-ui,sans-serif;color:var(--ink);background:var(--white);
+  padding-left:max(0px,env(safe-area-inset-left,0px));padding-right:max(0px,env(safe-area-inset-right,0px))}
+:lang(ta),.ta{font-family:"Noto Sans Tamil",Inter,system-ui,sans-serif;line-height:1.75}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans Tamil",system-ui,sans-serif;line-height:1.2;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,5vw,50px);color:var(--navy-d);letter-spacing:-.01em}
+h2{font-size:clamp(24px,3.2vw,34px);color:var(--navy-d)}
+h3{font-size:18px;color:var(--navy-d)}
+p{margin:0}
+a{color:var(--navy)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.skip{position:absolute;left:-999px;top:8px;background:var(--navy);color:#fff;padding:8px 14px;border-radius:6px;z-index:100}
+.skip:focus{left:8px}
 
-.founder{border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--surface)}
-.founder-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.founder-h b{font-family:var(--font-head);font-size:15px}
-.meter{display:flex;flex-direction:column;gap:8px}
-.bar{position:relative;height:12px;border-radius:6px;background:var(--surface-2);overflow:hidden}
-.bar i{position:absolute;inset:0 auto 0 0;background:var(--mc)}
-.bar .mark{position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;background:var(--fg);opacity:.55}
-.meter-row{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;flex-wrap:wrap}
-.meter-row b{font-family:var(--font-mono)}
-.status-ok{color:var(--ok);font-weight:600}
-.status-bad{color:var(--danger);font-weight:600}
+/* language switching */
+html[data-lang="en"] .ta{display:none!important}
+html[data-lang="ta"] .en{display:none!important}
 
-.rep{display:flex;flex-direction:column;gap:8px}
-.rep-row{display:grid;gap:8px;align-items:end}
-.rep-row input,.rep-row select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}
-.rep-head{display:grid;gap:8px;font-size:12px;color:var(--muted);font-weight:500}
-.x{width:34px;height:36px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);color:var(--faint)}
-.x:hover{color:var(--danger);border-color:var(--danger)}
-@media (max-width:620px){.rep-head{display:none}.rep-row{grid-template-columns:1fr!important}.rep-row .x{justify-self:end}}
-.sum-line{display:flex;justify-content:space-between;font-size:13.5px;border-top:1px dashed var(--line);padding-top:8px}
-.sum-line b{font-family:var(--font-mono)}
+/* header */
+.top{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.96);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.top .wrap{display:flex;align-items:center;gap:20px;min-height:68px}
+.logo img{display:block;height:44px;width:auto}
+.nav{display:flex;gap:22px;margin-left:auto;align-items:center}
+.nav a{text-decoration:none;color:var(--ink);font-size:14.5px;font-weight:500;padding:6px 2px}
+.nav a:not(.btn):hover{color:var(--navy)}
+.lang{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.lang button{border:0;background:#fff;color:var(--ink);font-weight:500;font-size:13px;font-family:inherit;padding:7px 11px;cursor:pointer;min-height:36px}
+.lang button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;border:1.5px solid var(--navy);background:#fff;color:var(--navy);font-weight:600;font-size:15px;line-height:1;font-family:inherit;padding:13px 20px;text-decoration:none;cursor:pointer;min-height:46px}
+.btn-primary,.nav a.btn-primary{background:var(--navy);color:#fff}
+.btn-primary:hover{background:var(--navy-d)}
+.btn-gold{background:var(--gold);border-color:var(--gold);color:#241800}
+.btn-gold:hover{filter:brightness(.95)}
+@media(max-width:860px){.nav a.l{display:none}.top .wrap{gap:10px}}
 
-.checklist{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
-.checklist li{display:flex;gap:10px;align-items:flex-start;font-size:14px}
-.checklist .ic{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;margin-top:2px}
-.checklist .ok .ic{background:var(--ok);color:var(--surface)}
-.checklist .no .ic{border:1.5px solid var(--danger);color:var(--danger)}
-.checklist .no button{font-size:13px}
-.intro{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:12px}
-.intro ul{margin:8px 0 0;padding-left:18px;color:var(--muted)}
-.intro li{margin:4px 0}
-@media (max-width:860px){.intro{grid-template-columns:1fr}}
-.done-card{max-width:640px;margin:20px auto;display:flex;flex-direction:column;gap:14px}
-.done-card .no{font-family:var(--font-mono);font-size:22px;color:var(--accent)}
-dl.kv{display:grid;grid-template-columns:180px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
-dl.kv dt{color:var(--muted)}
-dl.kv dd{margin:0}
-@media (max-width:560px){dl.kv{grid-template-columns:1fr}dl.kv dd{margin-bottom:6px}}
+/* hero */
+.hero{background:linear-gradient(180deg,var(--bg),#fff);padding:clamp(36px,6vw,76px) 0 clamp(36px,5vw,64px);border-bottom:1px solid var(--line)}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:44px;align-items:start}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr;gap:30px}}
+.eyebrow{font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.eyebrow::before{content:"";width:28px;height:3px;background:var(--gold);border-radius:2px}
+.lead{font-size:clamp(17px,2vw,19px);color:var(--muted);margin:18px 0 26px;max-width:56ch}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}
+.fact{border-left:3px solid var(--gold);padding:2px 0 2px 12px}
+.fact b{display:block;font:700 22px "Space Grotesk",sans-serif;color:var(--navy-d)}
+.fact span{font-size:13.5px;color:var(--muted)}
+@media(max-width:520px){.facts{grid-template-columns:1fr}}
+
+/* checker */
+.check{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 8px 28px rgba(36,51,132,.08)}
+.check h2{font-size:21px;margin-bottom:4px}
+.check .sub{font-size:14px;color:var(--muted);margin-bottom:14px}
+.q{border-top:1px solid var(--line);padding:12px 0}
+.q p{font-size:14.5px;font-weight:500;margin-bottom:8px}
+.opts{display:flex;gap:8px}
+.opts label{flex:1;position:relative}
+.opts input{position:absolute;opacity:0;inset:0;cursor:pointer;margin:0}
+.opts label>span{display:block;text-align:center;border:1.5px solid var(--line);border-radius:8px;padding:8px;font-size:14px;font-weight:500;min-height:40px}
+.opts input:checked+span{border-color:var(--navy);background:var(--navy-l);color:var(--navy-d);font-weight:600}
+.opts input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
+.result{margin-top:14px;border-radius:10px;padding:14px;font-size:14.5px}
+.result.ok{background:#E8F5EC;border:1px solid #B7DFC3;color:#0E5A2B}
+.result.no{background:#FDECEA;border:1px solid #F2C1BC;color:#7A1812}
+.result.wait{background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.result ul{margin:8px 0 0;padding-left:20px}
+.result .btn{margin-top:12px}
+
+/* sections */
+section{padding:clamp(44px,6vw,80px) 0}
+.alt{background:var(--bg);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sec-h{max-width:62ch;margin-bottom:34px}
+.sec-h p{color:var(--muted);margin-top:10px;font-size:17px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+@media(max-width:900px){.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:22px}
+.card p{color:var(--muted);margin-top:8px}
+.crit{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.crit li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.tick{width:30px;height:30px;border-radius:50%;background:var(--gold-l);color:#7A5200;display:grid;place-items:center;font-weight:700}
+.crit b{display:block;font-weight:600}
+.crit span.d{color:var(--muted);font-size:15px}
+.note{background:var(--gold-l);border:1px solid #F1D79B;border-radius:var(--r);padding:16px 18px;color:#4B3500;margin-top:20px}
+
+/* phases */
+.phase{position:relative}
+.phase .n{font:700 13px "Space Grotesk",sans-serif;letter-spacing:.1em;color:var(--navy);background:var(--navy-l);display:inline-block;padding:4px 10px;border-radius:999px;margin-bottom:12px}
+.steps{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:22px 1fr;gap:10px;font-size:15px;color:var(--ink)}
+.steps li::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--gold);margin:7px 0 0 6px}
+.out{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);font-size:14px;color:var(--muted)}
+
+/* docs */
+.docs{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.docs{grid-template-columns:1fr}}
+.docs li{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+.docs li::before{content:"✓";color:var(--green);font-weight:700}
+
+/* terms */
+.terms{counter-reset:t;list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.terms li{counter-increment:t;display:grid;grid-template-columns:36px 1fr;gap:12px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.terms li::before{content:counter(t);font:700 15px "Space Grotesk",sans-serif;color:var(--navy);background:var(--navy-l);width:30px;height:30px;border-radius:50%;display:grid;place-items:center}
+
+/* faq */
+details{background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px}
+summary{cursor:pointer;padding:16px 18px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px;min-height:48px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:22px;line-height:1;color:var(--navy)}
+details[open] summary::after{content:"–"}
+details .a{padding:0 18px 16px;color:var(--muted)}
+
+/* contact + cta band */
+.band{background:var(--navy-d);color:#fff;text-align:center;padding:clamp(40px,5vw,64px) 0}
+.band h2{color:#fff}
+.band p{color:#D4D9F2;margin:12px auto 24px;max-width:56ch}
+.contact{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+@media(max-width:800px){.contact{grid-template-columns:1fr}}
+.contact .card b{display:block;font-size:17px}
+.contact a{font-weight:600;font-size:18px;text-decoration:none}
+footer{background:#0F1640;color:#B9C0E4;padding:30px 0;font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between}
+footer img{height:36px;background:#fff;padding:4px 8px;border-radius:6px;display:block}
 </style>
 </head>
 <body>
-<div class="wrap" id="app"><div class="state">Loading…</div></div>
+<a class="skip" href="#main"><span class="en">Skip to content</span><span class="ta">உள்ளடக்கத்திற்குச் செல்க</span></a>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js"></script>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="./" aria-label="StartupTN, Government of Tamil Nadu"><img src="assets/startuptn-logo.png" width="165" height="44" alt="StartupTN, Government of Tamil Nadu"></a>
+    <nav class="nav" aria-label="Page sections">
+      <a class="l" href="#eligibility"><span class="en">Eligibility</span><span class="ta">தகுதிகள்</span></a>
+      <a class="l" href="#process"><span class="en">Process</span><span class="ta">செயல்முறை</span></a>
+      <a class="l" href="#documents"><span class="en">Documents</span><span class="ta">ஆவணங்கள்</span></a>
+      <a class="l" href="#faq"><span class="en">FAQ</span><span class="ta">கேள்விகள்</span></a>
+      <a class="l" href="#contact"><span class="en">Contact</span><span class="ta">தொடர்புக்கு</span></a>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-set="en" aria-pressed="true" lang="en">English</button>
+        <button type="button" data-set="ta" aria-pressed="false" lang="ta">தமிழ்</button>
+      </div>
+      <a class="btn btn-primary" href="apply/"><span class="en">Apply now</span><span class="ta">விண்ணப்பிக்க</span></a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" aria-labelledby="h-title">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow"><span class="en">Government of Tamil Nadu · StartupTN</span><span class="ta">தமிழ்நாடு அரசு · ஸ்டார்ட்அப்டிஎன்</span></div>
+      <h1 id="h-title">
+        <span class="en">Equity funding for startups led by SC/ST founders</span>
+        <span class="ta">பட்டியலினத்தவர்/பழங்குடியினர் நடத்தும் புத்தொழில் நிறுவனங்களுக்கு பங்கு முதலீடு</span>
+      </h1>
+      <p class="lead">
+        <span class="en">The Tamil Nadu SC/ST Startup Fund was started by the Government of Tamil Nadu to ensure social justice and equitable growth. Funding is through equity investment, so the Government of Tamil Nadu becomes a shareholder in your startup.</span>
+        <span class="ta">சமூக நீதியையும் சமமான வளர்ச்சியையும் உறுதிப்படுத்த தமிழ்நாடு அரசு தொடங்கிய நிதியம் இது. பங்கு முதலீடாக நிதி வழங்கப்படுவதால், தமிழ்நாடு அரசு உங்கள் புத்தொழில் நிறுவனத்தில் ஒரு பங்குதாரர் ஆகிறது.</span>
+      </p>
+      <div class="cta">
+        <a class="btn btn-gold" href="apply/"><span class="en">Apply for funding</span><span class="ta">நிதிக்கு விண்ணப்பிக்க</span></a>
+        <a class="btn" href="#check"><span class="en">Check if you qualify</span><span class="ta">தகுதியைச் சரிபார்க்க</span></a>
+      </div>
+      <div class="facts">
+        <div class="fact"><b>&gt; 50%</b><span><span class="en">of equity with SC/ST founders</span><span class="ta">பங்கு பட்டியலின/பழங்குடியின நிறுவனர்களிடம்</span></span></div>
+        <div class="fact"><b>4–6</b><span><span class="en">months from acceptance of the application</span><span class="ta">மாதங்கள், விண்ணப்பம் ஏற்கப்பட்ட நாளிலிருந்து</span></span></div>
+        <div class="fact"><b>3</b><span><span class="en">phases, with committee review</span><span class="ta">கட்டங்கள், குழு மதிப்பீட்டுடன்</span></span></div>
+      </div>
+    </div>
+
+    <aside class="check" id="check" aria-labelledby="c-title">
+      <h2 id="c-title"><span class="en">Do you qualify?</span><span class="ta">நீங்கள் தகுதியானவரா?</span></h2>
+      <p class="sub"><span class="en">Answer seven quick questions. This is a guide only; the StartupTN team confirms eligibility after you apply.</span><span class="ta">ஏழு சிறு கேள்விகளுக்குப் பதிலளிக்கவும். இது வழிகாட்டி மட்டுமே; விண்ணப்பித்த பின் ஸ்டார்ட்அப்டிஎன் குழு தகுதியை உறுதி செய்யும்.</span></p>
+      <form id="checker" novalidate></form>
+      <div id="result" class="result wait" role="status" aria-live="polite"></div>
+    </aside>
+  </div>
+</section>
+
+<section id="about" aria-labelledby="a-title">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2 id="a-title"><span class="en">What is a startup under this scheme?</span><span class="ta">இத்திட்டத்தில் புத்தொழில் நிறுவனம் என்றால் என்ன?</span></h2>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3><span class="en">The definition</span><span class="ta">வரையறை</span></h3>
+        <p><span class="en">An entity is a startup if it is a Private Limited Company, Registered Partnership Firm or Limited Liability Partnership, less than 10 years old, with an annual turnover below Rs 50 crore. It must not arise from splitting an existing business. It should focus on innovation or incremental improvement, have a scalable business model, and the potential for wealth and employment creation.</span>
+        <span class="ta">தனியார் நிறுவனம், பதிவு செய்யப்பட்ட பங்குதாரர் நிறுவனம் அல்லது வரையறுக்கப்பட்ட பொறுப்புடைய பங்குதாரர் நிறுவனமாகப் பதிவு செய்யப்பட்டிருக்க வேண்டும். பதிவு செய்யப்பட்ட தேதியிலிருந்து 10 ஆண்டுகளுக்கு மிகாமல் இருக்க வேண்டும். ஆண்டு வருமானம் ரூ.50 கோடிக்கு மிகாமல் இருக்க வேண்டும். ஏற்கனவே உள்ள தொழிலைப் பிரித்து உருவாக்கப்பட்டதாக இருக்கக் கூடாது.</span></p>
+      </div>
+      <div class="card">
+        <h3><span class="en">Ventures solving community problems</span><span class="ta">சமூகப் பிரச்சினைகளுக்குத் தீர்வு காணும் நிறுவனங்கள்</span></h3>
+        <p><span class="en">Ventures by people from socially marginalised communities that apply proven, innovative techniques from other sectors to the economic and social problems of their own communities are also considered startups.</span>
+        <span class="ta">பின்தங்கிய சமூகத்தினர் பிற துறைகளில் ஏற்கனவே நிரூபிக்கப்பட்ட புதுமையான தொழில்நுட்பங்கள் மற்றும் வணிக மாதிரிகளைப் பயன்படுத்தி, தங்கள் சமூகங்களின் பொருளாதாரப் பிரச்சினைகளுக்குத் தீர்வு காணும் நிறுவனத்தை உருவாக்கினால், அதுவும் புத்தொழில் நிறுவனமாக அங்கீகரிக்கப்படும்.</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="eligibility" class="alt" aria-labelledby="e-title">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2 id="e-title"><span class="en">Who can apply</span><span class="ta">யார் விண்ணப்பிக்கலாம்</span></h2>
+      <p><span class="en">Your startup must meet all five conditions.</span><span class="ta">உங்கள் நிறுவனம் ஐந்து நிபந்தனைகளையும் நிறைவு செய்ய வேண்டும்.</span></p>
+    </div>
+    <ul class="crit">
+      <li><span class="tick" aria-hidden="true">1</span><div><b><span class="en">A startup as per the Tamil Nadu Startup and Innovation Policy</span><span class="ta">தமிழ்நாடு புத்தொழில் மற்றும் புத்தாக்கக் கொள்கையின்படி புத்தொழில் நிறுவனம்</span></b></div></li>
+      <li><span class="tick" aria-hidden="true">2</span><div><b><span class="en">More than 50% of equity held by SC/ST founders</span><span class="ta">50 சதவீதத்திற்கும் அதிகமான பங்கு பட்டியலின/பழங்குடியின நிறுவனர்களிடம்</span></b><span class="d"><span class="en">One or more founders from the SC/ST community together hold more than half of the company. Exactly 50% is not enough.</span><span class="ta">ஒன்று அல்லது அதற்கு மேற்பட்ட பட்டியலின/பழங்குடியின நிறுவனர்கள் சேர்ந்து நிறுவனத்தின் பாதிக்கும் மேற்பட்ட பங்கை வைத்திருக்க வேண்டும். சரியாக 50% போதாது.</span></span></div></li>
+      <li><span class="tick" aria-hidden="true">3</span><div><b><span class="en">Control vested with SC/ST shareholders</span><span class="ta">கட்டுப்பாட்டு உரிமை பட்டியலின/பழங்குடியின பங்குதாரர்களிடம்</span></b><span class="d"><span class="en">Operational and management control must rest with SC/ST shareholders.</span><span class="ta">செயல்பாடு மற்றும் நிர்வாகக் கட்டுப்பாடு பட்டியலின/பழங்குடியின பங்குதாரர்களிடம் இருக்க வேண்டும்.</span></span></div></li>
+      <li><span class="tick" aria-hidden="true">4</span><div><b><span class="en">Applicant from Tamil Nadu or of Tamil origin</span><span class="ta">விண்ணப்பதாரர் தமிழ்நாட்டைச் சார்ந்தவர் அல்லது தமிழ் பூர்வீகம் கொண்டவர்</span></b></div></li>
+      <li><span class="tick" aria-hidden="true">5</span><div><b><span class="en">Domiciled in Tamil Nadu, with its principal base of operation here</span><span class="ta">தமிழ்நாட்டில் அமைந்த நிறுவனம்; முதன்மைச் செயல்பாட்டுத் தளம் தமிழ்நாடு</span></b></div></li>
+    </ul>
+    <p class="note"><span class="en"><b>Community certificate:</b> each SC/ST founder counted towards the 50% must upload a community certificate issued by the competent authority in their own name.</span><span class="ta"><b>சமூகச் சான்றிதழ்:</b> 50% கணக்கில் சேர்க்கப்படும் ஒவ்வொரு பட்டியலின/பழங்குடியின நிறுவனரும் தகுதிவாய்ந்த அதிகாரியால் தம் பெயரில் வழங்கப்பட்ட சமூகச் சான்றிதழைப் பதிவேற்ற வேண்டும்.</span></p>
+  </div>
+</section>
+
+<section id="process" aria-labelledby="p-title">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2 id="p-title"><span class="en">How it works</span><span class="ta">எவ்வாறு செயல்படுகிறது</span></h2>
+      <p><span class="en">Three phases. The Investment Committee and the Project Sanction Committee can decline an application at any stage.</span><span class="ta">மூன்று கட்டங்கள். முதலீட்டுக் குழுவும் திட்ட ஒப்புதல் குழுவும் எந்த நிலையிலும் ஒரு விண்ணப்பத்தை நிராகரிக்கலாம்.</span></p>
+    </div>
+    <div class="grid3">
+      <article class="card phase">
+        <span class="n"><span class="en">PHASE 1</span><span class="ta">கட்டம் 1</span></span>
+        <h3><span class="en">Apply and screening</span><span class="ta">விண்ணப்பம் மற்றும் முதற்கட்ட ஆய்வு</span></h3>
+        <ul class="steps">
+          <li><span><span class="en">You apply online and upload your documents.</span><span class="ta">இணையத்தில் விண்ணப்பித்து ஆவணங்களைப் பதிவேற்றுகிறீர்கள்.</span></span></li>
+          <li><span><span class="en">The team checks that an SC/ST founder holds the majority and the control.</span><span class="ta">பட்டியலின/பழங்குடியின நிறுவனரிடம் பெரும்பான்மைப் பங்கும் கட்டுப்பாடும் உள்ளதா எனக் குழு சரிபார்க்கிறது.</span></span></li>
+          <li><span><span class="en">You pitch to the StartupTN team: business model, revenue, scope and scalability, and founding team.</span><span class="ta">வணிக மாதிரி, வருவாய், வளர்ச்சி வாய்ப்பு, நிறுவனர் குழு பற்றி ஸ்டார்ட்அப்டிஎன் குழுவிடம் முன்வைக்கிறீர்கள்.</span></span></li>
+        </ul>
+        <p class="out"><span class="en">Outcome: recommended for detailed evaluation, referred to the MSME Department if it is not a startup, or declined.</span><span class="ta">முடிவு: விரிவான மதிப்பீட்டிற்குப் பரிந்துரை, புத்தொழில் நிறுவனம் அல்ல எனில் MSME துறைக்கு வழிகாட்டல், அல்லது நிராகரிப்பு.</span></p>
+      </article>
+      <article class="card phase">
+        <span class="n"><span class="en">PHASE 2</span><span class="ta">கட்டம் 2</span></span>
+        <h3><span class="en">Evaluation and approval</span><span class="ta">மதிப்பீடும் ஒப்புதலும்</span></h3>
+        <ul class="steps">
+          <li><span><span class="en">An evaluation partner prepares the Investment Memorandum, with a human assessment of each startup.</span><span class="ta">மதிப்பீட்டுப் பங்குதாரர் ஒவ்வொரு நிறுவனத்தையும் நேரடியாக ஆய்வு செய்து முதலீட்டு அறிக்கையைத் தயாரிக்கிறார்.</span></span></li>
+          <li><span><span class="en">The Investment Committee rejects it or recommends it onward.</span><span class="ta">முதலீட்டுக் குழு நிராகரிக்கிறது அல்லது பரிந்துரைக்கிறது.</span></span></li>
+          <li><span><span class="en">The Project Sanction Committee approves or rejects.</span><span class="ta">திட்ட ஒப்புதல் குழு ஒப்புதல் அளிக்கிறது அல்லது நிராகரிக்கிறது.</span></span></li>
+        </ul>
+        <p class="out"><span class="en">The decision of the Investment Committee is final.</span><span class="ta">முதலீட்டுக் குழுவின் முடிவே இறுதியானது.</span></p>
+      </article>
+      <article class="card phase">
+        <span class="n"><span class="en">PHASE 3</span><span class="ta">கட்டம் 3</span></span>
+        <h3><span class="en">Term sheet and funding</span><span class="ta">விதிமுறைத் தாள் மற்றும் நிதி வழங்கல்</span></h3>
+        <ul class="steps">
+          <li><span><span class="en">A legal partner prepares the term sheet, and StartupTN shares it with you.</span><span class="ta">சட்டப் பங்குதாரர் விதிமுறைத் தாளைத் தயாரிக்கிறார்; ஸ்டார்ட்அப்டிஎன் அதை உங்களுக்கு வழங்குகிறது.</span></span></li>
+          <li><span><span class="en">If you accept, legal and financial due diligence follow.</span><span class="ta">நீங்கள் ஏற்றால், சட்ட மற்றும் நிதி ஆய்வு நடைபெறும்.</span></span></li>
+          <li><span><span class="en">Agreements are signed, then StartupTN funds the startup.</span><span class="ta">ஒப்பந்தங்கள் கையொப்பமிடப்பட்டு, ஸ்டார்ட்அப்டிஎன் நிதி வழங்குகிறது.</span></span></li>
+        </ul>
+        <p class="out"><span class="en">Acceptance of an application does not guarantee sanction of funds.</span><span class="ta">விண்ணப்பம் ஏற்கப்படுவது நிதி ஒப்புதலுக்கு உத்தரவாதம் அல்ல.</span></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="documents" class="alt" aria-labelledby="d-title">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2 id="d-title"><span class="en">Keep these ready</span><span class="ta">இவற்றைத் தயாராக வைத்திருங்கள்</span></h2>
+      <p><span class="en">The form reads your uploaded files and suggests answers, so you type less. You can save and come back later with the same email.</span><span class="ta">நீங்கள் பதிவேற்றும் கோப்புகளைப் படித்து படிவம் பதில்களைப் பரிந்துரைக்கும், எனவே குறைவாக தட்டச்சு செய்தால் போதும். அதே மின்னஞ்சலுடன் பின்னர் வந்து தொடரலாம்.</span></p>
+    </div>
+    <ul class="docs">
+      <li><span><span class="en">Community certificate for each SC/ST founder</span><span class="ta">ஒவ்வொரு பட்டியலின/பழங்குடியின நிறுவனருக்கும் சமூகச் சான்றிதழ்</span></span></li>
+      <li><span><span class="en">Certificate of incorporation</span><span class="ta">நிறுவனப் பதிவுச் சான்றிதழ்</span></span></li>
+      <li><span><span class="en">Shareholding pattern or cap table</span><span class="ta">பங்குதாரர் விவரம் (cap table)</span></span></li>
+      <li><span><span class="en">Pitch deck</span><span class="ta">விளக்கக் காட்சி (pitch deck)</span></span></li>
+      <li><span><span class="en">Financial statements, if available</span><span class="ta">நிதி அறிக்கைகள், இருந்தால்</span></span></li>
+      <li><span><span class="en">PDF, JPG or PNG files, up to 10 MB each</span><span class="ta">PDF, JPG அல்லது PNG கோப்புகள், ஒவ்வொன்றும் 10 MB வரை</span></span></li>
+    </ul>
+    <div class="cta" style="margin-top:26px"><a class="btn btn-primary" href="apply/"><span class="en">Start your application</span><span class="ta">விண்ணப்பத்தைத் தொடங்குங்கள்</span></a></div>
+  </div>
+</section>
+
+<section id="terms" aria-labelledby="t-title">
+  <div class="wrap">
+    <div class="sec-h"><h2 id="t-title"><span class="en">Terms and conditions</span><span class="ta">விதிமுறைகளும் நிபந்தனைகளும்</span></h2></div>
+    <ol class="terms">
+      <li><span><span class="en">Applications are processed batch-wise, on a first in, first out basis.</span><span class="ta">விண்ணப்பங்கள் முதலில் வந்தவை முதலில் என்ற அடிப்படையில் தொகுதி வாரியாகப் பரிசீலிக்கப்படும்.</span></span></li>
+      <li><span><span class="en">The application should come through the prescribed transparent process.</span><span class="ta">விண்ணப்பம் வரையறுக்கப்பட்ட வெளிப்படையான நடைமுறையின் மூலமே வர வேண்டும்.</span></span></li>
+      <li><span><span class="en">Any form of influence will lead to disqualification of the application.</span><span class="ta">எந்த வகையான செல்வாக்கு செலுத்துதலும் விண்ணப்பம் தகுதி நீக்கப்படுவதற்கு வழிவகுக்கும்.</span></span></li>
+      <li><span><span class="en">The decision of the Investment Committee is final.</span><span class="ta">முதலீட்டுக் குழுவின் முடிவே இறுதியானது.</span></span></li>
+      <li><span><span class="en">The process may take 4 to 6 months from the date of acceptance of the application. Acceptance of the application does not guarantee sanction of funds.</span><span class="ta">விண்ணப்பம் ஏற்கப்பட்ட நாளிலிருந்து செயல்முறை முடிய 4 முதல் 6 மாதங்கள் ஆகலாம். விண்ணப்பம் ஏற்கப்படுவது நிதி ஒப்புதலுக்கு உத்தரவாதம் அல்ல.</span></span></li>
+      <li><span><span class="en">The receipt of applications may be closed once the threshold level is reached.</span><span class="ta">வரம்பு எட்டியவுடன் விண்ணப்பங்கள் பெறுவது நிறுத்தப்படலாம்.</span></span></li>
+      <li><span><span class="en">Equity investment in startups involves purchasing shares or ownership stakes in a startup company in exchange for capital.</span><span class="ta">பங்கு முதலீடு என்பது, மூலதனம் வழங்கி அதற்கு ஈடாக ஒரு புத்தொழில் நிறுவனத்தின் பங்குகளை அல்லது உரிமைப் பங்கை வாங்குவதாகும்.</span></span></li>
+      <li><span><span class="en">Investors provide funding to the startup in return for a percentage of ownership, which means they become shareholders in the company.</span><span class="ta">உரிமைப் பங்கின் ஒரு விழுக்காட்டிற்கு ஈடாக முதலீட்டாளர்கள் நிதி வழங்குவதால், அவர்கள் நிறுவனத்தின் பங்குதாரர்கள் ஆகிறார்கள்.</span></span></li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq" class="alt" aria-labelledby="f-title">
+  <div class="wrap" style="max-width:860px">
+    <div class="sec-h"><h2 id="f-title"><span class="en">Common questions</span><span class="ta">பொதுவான கேள்விகள்</span></h2></div>
+    <details><summary><span><span class="en">Does exactly 50% SC/ST ownership qualify?</span><span class="ta">சரியாக 50% பங்கு இருந்தால் தகுதி உண்டா?</span></span></summary><div class="a"><span class="en">No. More than 50% of the equity must belong to SC/ST founders, and control must also rest with SC/ST shareholders.</span><span class="ta">இல்லை. 50 சதவீதத்திற்கும் அதிகமான பங்கு பட்டியலின/பழங்குடியின நிறுவனர்களிடம் இருக்க வேண்டும்; கட்டுப்பாடும் அவர்களிடமே இருக்க வேண்டும்.</span></div></details>
+    <details><summary><span><span class="en">Can I save my application and finish later?</span><span class="ta">விண்ணப்பத்தைச் சேமித்து பின்னர் முடிக்கலாமா?</span></span></summary><div class="a"><span class="en">Yes. Your answers save automatically. Sign in again with the same email to continue. You cannot edit the application after you submit it.</span><span class="ta">முடியும். உங்கள் பதில்கள் தானாகச் சேமிக்கப்படும். அதே மின்னஞ்சலுடன் மீண்டும் உள்நுழைந்து தொடரலாம். சமர்ப்பித்த பின் மாற்ற முடியாது.</span></div></details>
+    <details><summary><span><span class="en">Do I need a password?</span><span class="ta">கடவுச்சொல் தேவையா?</span></span></summary><div class="a"><span class="en">No. We email you a 6-digit code each time you sign in.</span><span class="ta">இல்லை. ஒவ்வொரு முறை உள்நுழையும்போதும் 6 இலக்கக் குறியீடு மின்னஞ்சலில் அனுப்பப்படும்.</span></div></details>
+    <details><summary><span><span class="en">What if my business is not a startup?</span><span class="ta">என் நிறுவனம் புத்தொழில் நிறுவனம் அல்ல என்றால்?</span></span></summary><div class="a"><span class="en">If screening finds that your company is not a startup under the policy, the team connects you with the MSME Department.</span><span class="ta">கொள்கையின்படி உங்கள் நிறுவனம் புத்தொழில் நிறுவனம் அல்ல என ஆய்வில் தெரிந்தால், குழு உங்களை MSME துறையுடன் இணைக்கும்.</span></div></details>
+    <details><summary><span><span class="en">Does acceptance mean I will receive funds?</span><span class="ta">விண்ணப்பம் ஏற்கப்பட்டால் நிதி கிடைக்குமா?</span></span></summary><div class="a"><span class="en">No. Acceptance of the application does not guarantee sanction of funds. The Investment Committee and Project Sanction Committee decide.</span><span class="ta">இல்லை. விண்ணப்பம் ஏற்கப்படுவது நிதி ஒப்புதலுக்கு உத்தரவாதம் அல்ல. முதலீட்டுக் குழுவும் திட்ட ஒப்புதல் குழுவும் முடிவு செய்யும்.</span></div></details>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="b-title">
+  <div class="wrap">
+    <h2 id="b-title"><span class="en">Ready to apply?</span><span class="ta">விண்ணப்பிக்கத் தயாரா?</span></h2>
+    <p><span class="en">Applications are processed in the order they are received.</span><span class="ta">விண்ணப்பங்கள் பெறப்பட்ட வரிசையில் பரிசீலிக்கப்படும்.</span></p>
+    <a class="btn btn-gold" href="apply/"><span class="en">Apply for funding</span><span class="ta">நிதிக்கு விண்ணப்பிக்க</span></a>
+  </div>
+</section>
+
+<section id="contact" aria-labelledby="k-title">
+  <div class="wrap">
+    <div class="sec-h"><h2 id="k-title"><span class="en">Contact the fund team</span><span class="ta">நிதிக் குழுவைத் தொடர்புகொள்ள</span></h2></div>
+    <div class="contact">
+      <div class="card"><b>Venkadeswari</b><p><span class="en">Phone</span><span class="ta">தொலைபேசி</span></p><a href="tel:+918438247485">84382 47485</a></div>
+      <div class="card"><b><span class="en">Nagathilagam</span><span class="ta">மு. நாகதிலகம்</span></b><p><span class="en">Phone</span><span class="ta">தொலைபேசி</span></p><a href="tel:+916383473862">63834 73862</a></div>
+      <div class="card"><b><span class="en">Email</span><span class="ta">மின்னஞ்சல்</span></b><p><span class="en">Write to us</span><span class="ta">எங்களுக்கு எழுதுங்கள்</span></p><a href="mailto:scstfund@startuptn.in">scstfund@startuptn.in</a></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <img src="assets/startuptn-logo.png" width="135" height="36" alt="StartupTN, Government of Tamil Nadu">
+    <span><span class="en">Tamil Nadu Startup and Innovation Mission, Government of Tamil Nadu</span><span class="ta">தமிழ்நாடு புத்தொழில் மற்றும் புத்தாக்க இயக்கம், தமிழ்நாடு அரசு</span></span>
+  </div>
+</footer>
+
 <script>
 (function(){
 "use strict";
-const CFG = window.SCST_CONFIG || {};
-const BUCKET = CFG.bucket || 'application-docs';
-const MAX_MB = 10;
-const ACCEPT = 'application/pdf,image/jpeg,image/png';
-const DISTRICTS = ['Ariyalur','Chengalpattu','Chennai','Coimbatore','Cuddalore','Dharmapuri','Dindigul','Erode','Kallakurichi','Kancheepuram','Kanniyakumari','Karur','Krishnagiri','Madurai','Mayiladuthurai','Nagapattinam','Namakkal','Nilgiris','Perambalur','Pudukkottai','Ramanathapuram','Ranipet','Salem','Sivaganga','Tenkasi','Thanjavur','Theni','Thoothukudi','Tiruchirappalli','Tirunelveli','Tirupathur','Tiruppur','Tiruvallur','Tiruvannamalai','Tiruvarur','Vellore','Viluppuram','Virudhunagar'];
-const ENTITY = ['Private Limited Company','Limited Liability Partnership (LLP)','Registered Partnership Firm','Other'];
-const STAGES = [['idea','Idea stage'],['prototype','Prototype'],['early','Early stage (product in market)'],['growth','Growth stage (scaling revenue)']];
-const FYS = ['2023-24','2024-25','2025-26'];
-const INSTRUMENTS = ['Grant','Equity','Debt','Convertible note','Other'];
-const DOCS = [
-  {kind:'pitch_deck', label:'Pitch deck', req:true},
-  {kind:'incorporation', label:'Certificate of incorporation', req:true},
-  {kind:'cap_table', label:'Shareholding pattern / cap table', req:true, hint:'Shows each shareholder and their percentage.'},
-  {kind:'financials', label:'Financial statements (last 2–3 years)', multi:true},
-  {kind:'quotation', label:'Quotations for capital expenditure', multi:true},
-  {kind:'loi', label:'Letters of intent, purchase orders or testimonials', multi:true},
-  {kind:'other', label:'Other supporting documents (patents, certifications)', multi:true}
+var root=document.documentElement;
+function setLang(l){
+  root.setAttribute('data-lang',l);root.setAttribute('lang',l==='ta'?'ta':'en');
+  document.querySelectorAll('.lang button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.set===l?'true':'false');});
+  try{localStorage.setItem('scst-lang',l);}catch(_){}
+  render();
+}
+document.querySelectorAll('.lang button').forEach(function(b){b.addEventListener('click',function(){setLang(b.dataset.set);});});
+
+/* eligibility guide: answers are only held in the page, nothing is sent anywhere */
+var Q=[
+ {id:'entity',en:'Is the company a Private Limited Company, Registered Partnership Firm or LLP?',ta:'நிறுவனம் தனியார் நிறுவனம், பதிவு செய்யப்பட்ட பங்குதாரர் நிறுவனம் அல்லது LLP ஆக உள்ளதா?',
+  no:{en:'The entity must be a Private Limited Company, Registered Partnership Firm or LLP.',ta:'தனியார் நிறுவனம், பதிவு செய்யப்பட்ட பங்குதாரர் நிறுவனம் அல்லது LLP ஆக இருக்க வேண்டும்.'},msme:true},
+ {id:'age',en:'Was it registered less than 10 years ago?',ta:'பதிவு செய்து 10 ஆண்டுகளுக்குள் ஆகிறதா?',
+  no:{en:'A startup must be less than 10 years old.',ta:'புத்தொழில் நிறுவனம் 10 ஆண்டுகளுக்கு மிகாமல் இருக்க வேண்டும்.'},msme:true},
+ {id:'turnover',en:'Is the annual turnover below Rs 50 crore?',ta:'ஆண்டு வருமானம் ரூ.50 கோடிக்குக் குறைவா?',
+  no:{en:'Annual turnover must be below Rs 50 crore.',ta:'ஆண்டு வருமானம் ரூ.50 கோடிக்கு மிகாமல் இருக்க வேண்டும்.'},msme:true},
+ {id:'split',en:'Was it set up as a new business, not by splitting an existing one?',ta:'ஏற்கனவே உள்ள தொழிலைப் பிரிக்காமல், புதிய நிறுவனமாகத் தொடங்கப்பட்டதா?',
+  no:{en:'A startup must not arise from splitting an existing business.',ta:'ஏற்கனவே உள்ள தொழிலைப் பிரித்து உருவாக்கப்பட்டதாக இருக்கக் கூடாது.'},msme:true},
+ {id:'equity',en:'Do SC/ST founders together hold more than 50% of the equity?',ta:'பட்டியலின/பழங்குடியின நிறுவனர்கள் சேர்ந்து 50%க்கும் அதிகமான பங்கை வைத்துள்ளனரா?',
+  no:{en:'More than 50% of the equity must be held by SC/ST founders. Exactly 50% is not enough.',ta:'50%க்கும் அதிகமான பங்கு பட்டியலின/பழங்குடியின நிறுவனர்களிடம் இருக்க வேண்டும். சரியாக 50% போதாது.'}},
+ {id:'control',en:'Do SC/ST shareholders hold operational and management control?',ta:'செயல்பாடு மற்றும் நிர்வாகக் கட்டுப்பாடு பட்டியலின/பழங்குடியின பங்குதாரர்களிடம் உள்ளதா?',
+  no:{en:'Control of the company must rest with SC/ST shareholders.',ta:'நிறுவனத்தின் கட்டுப்பாடு பட்டியலின/பழங்குடியின பங்குதாரர்களிடம் இருக்க வேண்டும்.'}},
+ {id:'tn',en:'Are the founders from Tamil Nadu or of Tamil origin, with the company based in Tamil Nadu?',ta:'நிறுவனர்கள் தமிழ்நாட்டைச் சார்ந்தவர்கள் அல்லது தமிழ் பூர்வீகம் கொண்டவர்களா, நிறுவனம் தமிழ்நாட்டை மையமாகக் கொண்டதா?',
+  no:{en:'Founders must be from Tamil Nadu or of Tamil origin, and the main base of operation must be in Tamil Nadu.',ta:'நிறுவனர்கள் தமிழ்நாட்டைச் சார்ந்தவர்கள் அல்லது தமிழ் பூர்வீகம் கொண்டவர்களாகவும், முதன்மைச் செயல்பாட்டுத் தளம் தமிழ்நாடாகவும் இருக்க வேண்டும்.'}}
 ];
-const SECTIONS = [
-  {id:'startup', title:'Startup details', intro:'Details of the registered entity applying for the fund.'},
-  {id:'founders', title:'Founders & eligibility', intro:'SC/ST founders must together hold more than 50% of the company\'s equity, and operational and management control must rest with SC/ST shareholders.'},
-  {id:'business', title:'Business', intro:'Explain the problem, your solution and how the business makes money.'},
-  {id:'financials', title:'Financials', intro:'Revenue to date and any money raised so far. Enter amounts in rupees.'},
-  {id:'team', title:'Team', intro:'The people working on the startup today.'},
-  {id:'ask', title:'Funding ask', intro:'How much you are requesting and how you will use it.'},
-  {id:'documents', title:'Documents', intro:'PDF, JPG or PNG files, up to '+MAX_MB+' MB each.'},
-  {id:'submit', title:'Review & submit', intro:'Check the list below. You can submit once every item is complete. After submitting you cannot edit the application.'}
-];
-
-let sb=null, user=null, app=null, founders=[], docs=[], sec=0;
-let authStep='email', authEmail='', authBusy=false, authMsg='';
-let saving=0, saveErr=false, lastSaved=null, submitErr='', submitting=false;
-
-/* ---------- helpers ---------- */
-function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function fmtDate(v){if(!v)return '—';const d=new Date(v.length===10?v+'T00:00:00':v);return isNaN(d)?'—':d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});}
-function inr(n){return n===''||n==null||isNaN(n)?'—':'₹'+Number(n).toLocaleString('en-IN');}
-function num(v){return v===''||v==null?null:Number(v);}
-function blank(v){return v==null||String(v).trim()==='';}
-function kb(b){return b<1048576?Math.round(b/1024)+' KB':(b/1048576).toFixed(1)+' MB';}
-function toast(m){const o=document.querySelector('.toast');if(o)o.remove();const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200);}
-function safeName(n){return n.replace(/[^A-Za-z0-9._-]+/g,'_').slice(-80);}
-const $=id=>document.getElementById(id);
-
-/* ---------- save state ---------- */
-function setSave(delta,error){
-  saving+=delta;
-  if(error){saveErr=true;}
-  else if(delta<0&&saving===0){saveErr=false;lastSaved=new Date();}
-  const el=$('save');if(el){el.className='save'+(saveErr?' err':'');el.textContent=saveText();}
-}
-function saveText(){
-  if(saving>0)return 'Saving…';
-  if(saveErr)return 'Some changes were not saved. Check your connection.';
-  if(lastSaved)return 'Saved '+lastSaved.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
-  return 'Changes save automatically';
-}
-
-const appPatch={};let appTimer=null;
-function queueApp(field,value){app[field]=value;appPatch[field]=value;clearTimeout(appTimer);appTimer=setTimeout(flushApp,600);refreshLive();}
-async function flushApp(){
-  const keys=Object.keys(appPatch);if(!keys.length)return;
-  const patch={};keys.forEach(k=>{patch[k]=appPatch[k];delete appPatch[k];});
-  setSave(1);const {error}=await sb.from('applications').update(patch).eq('id',app.id);setSave(-1,error);
-}
-const fPatch={},fTimers={};
-function queueFounder(id,field,value){
-  const f=founders.find(x=>x.id===id);if(!f)return;f[field]=value;
-  (fPatch[id]=fPatch[id]||{})[field]=value;clearTimeout(fTimers[id]);fTimers[id]=setTimeout(()=>flushFounder(id),600);refreshLive();
-}
-async function flushFounder(id){
-  const p=fPatch[id];if(!p)return;delete fPatch[id];
-  setSave(1);const {error}=await sb.from('founders').update(p).eq('id',id);setSave(-1,error);
-}
-async function flushAll(){clearTimeout(appTimer);await flushApp();await Promise.all(Object.keys(fPatch).map(id=>{clearTimeout(fTimers[id]);return flushFounder(id);}));}
-window.addEventListener('beforeunload',e=>{if(saving>0||Object.keys(appPatch).length||Object.keys(fPatch).length){e.preventDefault();e.returnValue='';}});
-
-/* ---------- rules (mirror submit_application in schema.sql) ---------- */
-function equity(){
-  let total=0,scst=0,ctrl=0;
-  founders.forEach(f=>{const e=Number(f.equity_pct)||0;total+=e;if(f.community==='SC'||f.community==='ST'){scst+=e;if(f.has_control)ctrl++;}});
-  return {total:Math.round(total*100)/100,scst:Math.round(scst*100)/100,ctrl};
-}
-function missing(){
-  const m=[];const add=(s,t)=>m.push({s,t});
-  if(blank(app.legal_name))add(0,'Startup legal name');
-  if(blank(app.entity_type))add(0,'Entity type');
-  if(!app.incorporation_date)add(0,'Date of incorporation');
-  if(blank(app.address))add(0,'Registered address');
-  if(blank(app.district))add(0,'District');
-  if(blank(app.sector))add(0,'Sector');
-  if(!app.stage)add(0,'Stage of the startup');
-  if(!founders.length)add(1,'At least one founder');
-  if(founders.some(f=>blank(f.full_name)||!f.community||f.equity_pct==null||f.equity_pct===''))add(1,'Name, community and shareholding for every founder');
-  const e=equity();
-  if(e.total>100)add(1,'Founder shareholding adds up to more than 100%');
-  if(e.scst<=50)add(1,'SC/ST founders must together hold more than 50% of equity (now '+e.scst+'%)');
-  if(e.ctrl===0)add(1,'At least one SC/ST founder holding operational and management control');
-  if(founders.some(f=>(f.community==='SC'||f.community==='ST')&&!f.cert_path))add(1,'Community certificate for every SC/ST founder');
-  if(blank(app.control_details))add(1,'How operational and management control is held');
-  if(!app.declare_control)add(1,'Declaration on equity and control');
-  ['problem','solution','business_model','revenue_model'].forEach((k,i)=>{if(blank(app[k]))add(2,['Problem','Solution','Business model','Revenue model'][i]);});
-  if(!(Number(app.ask_amount)>0))add(5,'Funding amount requested');
-  DOCS.filter(d=>d.req).forEach(d=>{if(!docs.some(x=>x.kind===d.kind))add(6,d.label);});
-  if(!(app.declare_accurate&&app.declare_no_duplicate&&app.consent_processing&&app.consent_sharing))add(7,'All declarations and consents');
-  return m;
-}
-function sectionDone(i){return i<7&&!missing().some(x=>x.s===i);}
-
-/* ---------- field builders ---------- */
-function F(field,label,o={}){
-  const v=app[field];const req=o.req?' <span class="req" aria-hidden="true">*</span>':'';
-  const lab=`<span>${label}${req}</span>`;const hint=(o.hint?`<small>${esc(o.hint)}</small>`:'')+(autoKeys.has('a:'+field)?'<small class="autotag">Filled from your document. Please check.</small>':'');
-  const au=autoKeys.has('a:'+field);const cls=`f ${o.wide?'wide':''}${au?' auto-f':''}`;const attrs=`id="a-${field}" data-a="${field}" ${o.req?'aria-required="true"':''}`;
-  if(o.type==='area')return `<label class="${cls} wide">${lab}<textarea ${attrs} ${o.ph?`placeholder="${esc(o.ph)}"`:''}>${esc(v||'')}</textarea>${hint}</label>`;
-  if(o.type==='select')return `<label class="${cls}">${lab}<select ${attrs}><option value="">Select</option>${o.opts.map(x=>{const [k,l]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${v===k?'selected':''}>${esc(l)}</option>`;}).join('')}</select>${hint}</label>`;
-  return `<label class="${cls}">${lab}<input ${attrs} type="${o.type||'text'}" ${o.type==='number'?'min="0" step="1" inputmode="numeric" data-num="1"':''} value="${esc(v==null?'':v)}" ${o.ph?`placeholder="${esc(o.ph)}"`:''} ${o.max?`maxlength="${o.max}"`:''}>${hint}</label>`;
-}
-function C(field,label){return `<label class="check"><input type="checkbox" id="a-${field}" data-a="${field}" ${app[field]?'checked':''}><span>${label}</span></label>`;}
-
-function fileBox(label,items,uploadAttrs,o={}){
-  const list=items.map(d=>`<div class="file-row"><button type="button" class="linklike name" data-view="${esc(d.path)}">${esc(d.file_name||'File')}</button>
-    <span class="meta">${d.size_bytes?kb(d.size_bytes):''}</span><button type="button" class="btn btn-sm btn-quiet" ${o.del(d)}>Remove</button></div>`).join('');
-  const canAdd=o.multi||!items.length;
-  return `<div class="file ${o.wide===false?'':'wide'}"><div class="file-row"><span class="name" style="font-weight:600">${label}${o.req?' <span style="color:var(--danger)">*</span>':''}</span></div>
-    ${o.hint?`<span class="meta">${esc(o.hint)}</span>`:''}
-    ${list||'<span class="meta">No file added yet</span>'}
-    ${canAdd?`<input type="file" accept="${ACCEPT}" ${uploadAttrs} aria-label="Add ${esc(label)}">`:''}</div>`;
-}
-
-/* ---------- sections ---------- */
-function sStartup(){
-  return `<div class="card grid">
-    ${F('legal_name','Registered name of the startup',{req:true,wide:true})}
-    ${F('brand_name','Brand or trade name')}
-    ${F('entity_type','Entity type',{req:true,type:'select',opts:ENTITY})}
-    ${F('cin','CIN / LLPIN',{hint:'As on the certificate of incorporation'})}
-    ${F('incorporation_date','Date of incorporation',{req:true,type:'date'})}
-    ${F('address','Registered address',{req:true,type:'area'})}
-    ${F('district','District',{req:true,type:'select',opts:DISTRICTS})}
-    ${F('pincode','PIN code',{max:6})}
-    ${F('dpiit_no','DPIIT recognition number',{hint:'If recognised'})}
-    ${F('startuptn_id','StartupTN registration ID',{hint:'If registered'})}
-    ${F('gstin','GSTIN',{hint:'If registered'})}
-    ${F('website','Website',{type:'url',ph:'https://'})}
-    ${F('sector','Sector',{req:true,ph:'e.g. AgriTech, HealthTech, Manufacturing'})}
-    ${F('stage','Stage of the startup',{req:true,type:'select',opts:STAGES})}
-  </div>`;
-}
-function meter(){
-  const e=equity();const okE=e.scst>50,okT=e.total<=100,okC=e.ctrl>0;
-  return `<div class="card meter" id="meter">
-    <div class="meter-row"><span>SC/ST founders' combined equity</span><b>${e.scst}%</b></div>
-    <div class="bar" role="img" aria-label="SC/ST equity ${e.scst} percent; the rule requires more than 50 percent"><i style="width:${Math.min(100,e.scst)}%;--mc:${okE?'var(--ok)':'var(--danger)'}"></i><span class="mark"></span></div>
-    <div class="meter-row"><span class="${okE?'status-ok':'status-bad'}">${okE?'Meets the more-than-50% equity rule':'Needs more than 50% (the line marks 50%)'}</span><span class="hint">All founders listed: <b class="mono">${e.total}%</b>${okT?'':' <span class="status-bad">over 100%</span>'}</span></div>
-    <div class="meter-row"><span class="${okC?'status-ok':'status-bad'}">${okC?'An SC/ST founder holds management control':'Mark the SC/ST founder(s) who hold operational and management control'}</span></div>
-  </div>`;
-}
-function founderCard(f,i){
-  const sc=f.community==='SC'||f.community==='ST';
-  const v=k=>esc(f[k]==null?'':f[k]);const at=k=>`id="fo-${f.id}-${k}" data-fo="${f.id}" data-k="${k}"`;
-  return `<div class="founder"><div class="founder-h"><b>Founder ${i+1}</b>${founders.length>1?`<button type="button" class="btn btn-sm btn-quiet" data-rmf="${f.id}">Remove</button>`:''}</div>
-    <div class="grid">
-      <label class="f${autoKeys.has('f:'+f.id+':full_name')?' auto-f':''}"><span>Full name <span class="req">*</span></span><input ${at('full_name')} value="${v('full_name')}">${autoKeys.has('f:'+f.id+':full_name')?'<small class="autotag">Filled from your document. Please check.</small>':''}</label>
-      <label class="f"><span>Designation</span><input ${at('designation')} value="${v('designation')}" placeholder="e.g. Managing Director"></label>
-      <label class="f"><span>Email</span><input type="email" ${at('email')} value="${v('email')}"></label>
-      <label class="f"><span>Phone</span><input type="tel" ${at('phone')} value="${v('phone')}"></label>
-      <label class="f"><span>Community <span class="req">*</span></span><select ${at('community')}><option value="">Select</option>${['SC','ST','Other'].map(c=>`<option ${f.community===c?'selected':''}>${c}</option>`).join('')}</select></label>
-      <label class="f${autoKeys.has('f:'+f.id+':equity_pct')?' auto-f':''}"><span>Shareholding (%) <span class="req">*</span></span><input type="number" min="0" max="100" step="0.01" inputmode="decimal" data-num="1" class="mono" ${at('equity_pct')} value="${v('equity_pct')}">${autoKeys.has('f:'+f.id+':equity_pct')?'<small class="autotag">Filled from your document. Please check.</small>':''}</label>
-      <label class="check wide"><input type="checkbox" ${at('has_control')} ${f.has_control?'checked':''}><span>Holds operational and management control (for example Managing Director, CEO or Managing Partner)</span></label>
-      <label class="f"><span>LinkedIn or profile link</span><input type="url" ${at('linkedin')} value="${v('linkedin')}"></label>
-      <label class="f wide"><span>Education and experience</span><textarea ${at('background')}>${v('background')}</textarea></label>
-      ${sc?fileBox('Community certificate',f.cert_path?[{path:f.cert_path,file_name:f.cert_name}]:[],`data-cert="${f.id}"`,{req:true,del:()=>`data-rmcert="${f.id}"`,hint:'Issued by the competent authority in the founder\'s name.'}):''}
-    </div></div>`;
-}
-function sFounders(){
-  return `${meter()}
-    ${founders.map(founderCard).join('')}
-    <div><button type="button" class="btn" data-addf="1">Add another founder</button></div>
-    <div class="card grid">
-      ${F('control_details','How is operational and management control held?',{req:true,type:'area',ph:'For example: the Managing Director and a majority of the board are SC/ST shareholders; key decisions are taken by them.'})}
-      <div class="wide">${C('declare_control','I declare that SC/ST founders together hold more than 50% of the equity of the company and that operational and management control is vested in SC/ST shareholders.')}</div>
-    </div>`;
-}
-function sBusiness(){
-  return `<div class="card grid">
-    ${F('problem','Problem you are solving',{req:true,type:'area'})}
-    ${F('solution','Your solution and product',{req:true,type:'area'})}
-    ${F('business_model','Business model',{req:true,type:'area',ph:'Who pays, for what, and through which channels'})}
-    ${F('revenue_model','Revenue model',{req:true,type:'area',ph:'Pricing, unit economics, recurring or one-time'})}
-    ${F('target_customers','Target customers',{type:'area'})}
-    ${F('competitors','Competitors and alternatives',{type:'area'})}
-    ${F('usp','What makes you different',{type:'area'})}
-    ${F('scalability','Market size and how the business can scale',{type:'area'})}
-    ${F('traction','Traction so far',{type:'area',ph:'Customers, pilots, orders, letters of intent'})}
-  </div>`;
-}
-function rep(field,cols,blankRow,addLabel){
-  const rows=app[field]||[];const tmpl=cols.map(c=>c.w||'1fr').join(' ')+' 34px';
-  return `<div class="rep"><div class="rep-head" style="grid-template-columns:${tmpl}">${cols.map(c=>`<span>${c.label}</span>`).join('')}<span></span></div>
-    ${rows.map((r,i)=>`<div class="rep-row" style="grid-template-columns:${tmpl}">${cols.map(c=>c.opts?
-      `<select id="r-${field}-${i}-${c.k}" data-r="${field}" data-i="${i}" data-k="${c.k}" aria-label="${c.label}"><option value="">Select</option>${c.opts.map(o=>`<option ${r[c.k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`:
-      `<input id="r-${field}-${i}-${c.k}" data-r="${field}" data-i="${i}" data-k="${c.k}" aria-label="${c.label}" ${c.num?'type="number" min="0" inputmode="numeric" data-num="1" class="mono"':''} value="${esc(r[c.k]==null?'':r[c.k])}" ${c.ph?`placeholder="${esc(c.ph)}"`:''}>`).join('')}
-      <button type="button" class="x" data-rmr="${field}" data-i="${i}" aria-label="Remove row">✕</button></div>`).join('')}
-    <div><button type="button" class="btn btn-sm" data-addr="${field}" data-blank='${esc(JSON.stringify(blankRow))}'>${addLabel}</button></div></div>`;
-}
-function sFinancials(){
-  const hist=FYS.map(fy=>{const r=(app.revenue_history||[]).find(x=>x.fy===fy)||{};return `<label class="f"><span>Revenue FY ${fy} (₹)</span><input type="number" min="0" inputmode="numeric" class="mono" id="rev-${fy}" data-rev="${fy}" value="${r.revenue==null?'':esc(r.revenue)}"></label>`;}).join('');
-  return `<div class="card grid grid-3">${hist}</div>
-    <div class="card grid">${F('monthly_revenue','Current monthly revenue (₹)',{type:'number'})}</div>
-    <div class="card"><h3 style="font-size:15px;margin-bottom:10px">Funds raised so far</h3>
-      ${rep('funds_raised',[{k:'source',label:'Source',w:'2fr',ph:'Investor, scheme or lender'},{k:'instrument',label:'Type',opts:INSTRUMENTS},{k:'amount',label:'Amount (₹)',num:1},{k:'year',label:'Year',w:'90px',ph:'2025'}],{source:'',instrument:'',amount:null,year:''},'Add funding')}</div>
-    <div class="card grid">${F('existing_loans','Existing loans and repayment obligations',{type:'area'})}</div>`;
-}
-function sTeam(){return `<div class="card grid">${F('fulltime_employees','Full-time employees',{type:'number'})}${F('key_team','Key team members and roles',{type:'area'})}</div>`;}
-function sAsk(){
-  const u=(app.utilisation||[]).reduce((a,r)=>a+(Number(r.amount)||0),0);const ask=Number(app.ask_amount)||0;
-  return `<div class="card grid">${F('ask_amount','Funding requested (₹)',{req:true,type:'number'})}</div>
-    <div class="card"><h3 style="font-size:15px;margin-bottom:10px">How you will use the funds</h3>
-      ${rep('utilisation',[{k:'head',label:'Use',w:'2fr',ph:'e.g. Machinery, hiring, marketing, working capital'},{k:'amount',label:'Amount (₹)',num:1}],{head:'',amount:null},'Add a line')}
-      <div class="sum-line" id="util-sum" style="margin-top:10px"><span>Total planned</span><b>${inr(u)}${ask&&u!==ask?` <span class="hint">(request is ${inr(ask)})</span>`:''}</b></div></div>
-    <div class="card"><h3 style="font-size:15px;margin-bottom:10px">Milestones for the next 12–18 months</h3>
-      ${rep('milestones',[{k:'milestone',label:'Milestone',w:'3fr'},{k:'month',label:'Target month',ph:'e.g. Jun 2027'}],{milestone:'',month:''},'Add a milestone')}</div>`;
-}
-function sDocs(){
-  return `<div class="card grid">${DOCS.map(d=>fileBox(d.label,docs.filter(x=>x.kind===d.kind),`data-doc="${d.kind}"`,{req:d.req,multi:d.multi,hint:d.hint,del:x=>`data-rmdoc="${x.id}"`})).join('')}
-    <p class="hint wide" style="margin:0">Community certificates are added with each founder in section 2. ${AI_NOTICE}</p></div>`;
-}
-function sSubmit(){
-  const m=missing();
-  const items=[0,1,2,5,6].map(i=>{const ms=m.filter(x=>x.s===i);
-    return ms.length?ms.map(x=>`<li class="no"><span class="ic">!</span><span>${esc(x.t)} · <button type="button" class="linklike" data-go="${i}">${SECTIONS[i].title}</button></span></li>`).join(''):`<li class="ok"><span class="ic">✓</span><span>${SECTIONS[i].title}</span></li>`;}).join('');
-  return `<div class="card"><ul class="checklist" id="checklist">${items}</ul></div>
-    <div class="card">
-      ${C('declare_accurate','The information in this application and the documents attached are true and correct to the best of my knowledge.')}
-      ${C('declare_no_duplicate','This startup has not submitted another application to the TN SC/ST Startup Fund.')}
-      ${C('consent_processing','I consent to StartupTN collecting and processing the personal data in this application, including community certificates, to evaluate it under the TN SC/ST Startup Fund.')}
-      ${C('consent_sharing','I consent to StartupTN sharing this application with its appointed business, legal and financial due diligence partners for evaluation.')}
-    </div>
-    ${submitErr?`<div class="error" role="alert">${esc(submitErr)}</div>`:''}
-    <div><button type="button" class="btn btn-primary" id="submit-btn" data-submit="1" ${m.length||submitting?'disabled':''}>${submitting?'Submitting…':'Submit application'}</button>
-      ${m.length?`<span class="hint" style="margin-left:10px">${m.length} item${m.length>1?'s':''} left to complete</span>`:''}</div>`;
-}
-const BODY=[sStartup,sFounders,sBusiness,sFinancials,sTeam,sAsk,sDocs,sSubmit];
-
-/* ---------- live bits that change while typing ---------- */
-function refreshLive(){
-  const me=$('meter');if(me&&sec===1){me.outerHTML=meter();}
-  document.querySelectorAll('.nav button').forEach((b,i)=>b.classList.toggle('done',sectionDone(i)));
-  if(sec===5){const s=$('util-sum');if(s){const u=(app.utilisation||[]).reduce((a,r)=>a+(Number(r.amount)||0),0);const ask=Number(app.ask_amount)||0;s.querySelector('b').innerHTML=`${inr(u)}${ask&&u!==ask?` <span class="hint">(request is ${inr(ask)})</span>`:''}`;}}
-  if(sec===7)requestBody();
-}
-// Redraws wait for the mouse to be released so a click on a button is never lost.
-let pointerDown=false,bodyWaiting=false;
-function requestBody(){if(pointerDown)bodyWaiting=true;else renderBody();}
-document.addEventListener('pointerdown',()=>{pointerDown=true;},true);
-document.addEventListener('pointerup',()=>{pointerDown=false;if(bodyWaiting){bodyWaiting=false;setTimeout(renderBody,0);}},true);
-document.addEventListener('pointercancel',()=>{pointerDown=false;},true);
-
-/* ---------- rendering ---------- */
-function shell(inner){
-  return `<header class="top"><div><img class="brand" src="assets/startuptn-logo.png" width="360" height="96" alt="StartupTN, Government of Tamil Nadu"><h1>TN SC/ST Startup Fund</h1></div>
-    <div class="top-right">${user?`<span>${esc(user.email)}</span>${app&&app.status==='draft'?'<span class="save" id="save">'+esc(saveText())+'</span>':''}<button class="btn btn-sm" data-signout="1">Sign out</button>`:''}</div></header>${inner}`;
+var ans={};
+var form=document.getElementById('checker'),res=document.getElementById('result');
+function t(o){return '<span class="en">'+o.en+'</span><span class="ta">'+o.ta+'</span>';}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function buildForm(){
+  form.innerHTML=Q.map(function(q){
+    return '<fieldset class="q" style="border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 16px 0;min-width:0"><legend style="padding:0;width:100%"><p>'+t(q)+'</p></legend><div class="opts">'+
+      ['yes','no'].map(function(v){return '<label><input type="radio" name="'+q.id+'" value="'+v+'"'+(ans[q.id]===v?' checked':'')+'><span>'+(v==='yes'?'<span class="en">Yes</span><span class="ta">ஆம்</span>':'<span class="en">No</span><span class="ta">இல்லை</span>')+'</span></label>';}).join('')+'</div></fieldset>';
+  }).join('');
 }
 function render(){
-  const root=$('app');
-  if(!sb){root.innerHTML=shell(`<div class="state"><h2>The application form is not configured yet</h2><p>Add the Supabase project URL and anon key to config.js.</p></div>`);return;}
-  if(!user){root.innerHTML=shell(authView());return;}
-  if(!app){root.innerHTML=shell(`<div class="state">Loading your application…</div>`);return;}
-  if(app.status==='submitted'){root.innerHTML=shell(doneView());return;}
-  root.innerHTML=shell(`<div class="layout"><nav class="nav" aria-label="Application sections">${SECTIONS.map((s,i)=>`<button type="button" data-go="${i}" class="${i===sec?'on':''} ${sectionDone(i)?'done':''}" ${i===sec?'aria-current="step"':''}><span class="n">${sectionDone(i)?'✓':i+1}</span>${s.title}</button>`).join('')}</nav>
-    <main class="section" id="body"></main></div>`);
-  renderBody();
-}
-function renderBody(){
-  const b=$('body');if(!b)return;
-  const a=document.activeElement;const keep=a&&a.id&&b.contains(a)?{id:a.id,s:a.selectionStart,e:a.selectionEnd}:null;
-  const s=SECTIONS[sec];
-  b.innerHTML=`<div class="section-h"><div class="eyebrow">Section ${sec+1} of ${SECTIONS.length}</div><h2>${s.title}</h2><p>${esc(s.intro)}</p></div>
-    ${autoPanel()}${BODY[sec]()}
-    <div class="pager">${sec>0?`<button type="button" class="btn" data-go="${sec-1}">Back</button>`:'<span></span>'}${sec<SECTIONS.length-1?`<button type="button" class="btn btn-primary" data-go="${sec+1}">Next: ${SECTIONS[sec+1].title}</button>`:''}</div>`;
-  if(keep){const el=$(keep.id);if(el){el.focus({preventScroll:true});try{el.setSelectionRange(keep.s,keep.e);}catch(_){}}}
-}
-function authView(){
-  return `<div class="intro"><div class="card" style="display:flex;flex-direction:column;gap:12px">
-      <h2 style="font-size:20px">Who can apply</h2>
-      <p style="margin:0;color:var(--muted)">Startups registered in Tamil Nadu in which SC/ST founders together hold more than 50% of the equity, with operational and management control vested in SC/ST shareholders.</p>
-      <h3 style="font-size:15px;margin-top:6px">Keep these ready</h3>
-      <ul><li>Community certificate for each SC/ST founder</li><li>Certificate of incorporation</li><li>Shareholding pattern or cap table</li><li>Pitch deck</li><li>Financial statements, if available</li></ul>
-      <p class="hint" style="margin:0">You can save and come back. Sign in with the same email to continue.${CFG.helpEmail?' Questions: <span class="mono">'+esc(CFG.helpEmail)+'</span>':''}</p>
-    </div>
-    <form class="card auth-form" id="auth-form" style="display:flex;flex-direction:column;gap:14px" novalidate>
-      <h2 style="font-size:20px">${authStep==='email'?'Start or continue your application':'Enter the code'}</h2>
-      ${authStep==='email'?`<p class="hint" style="margin:0">We'll email you a 6-digit code to sign in. No password needed.</p>
-        <label class="f"><span>Email</span><input type="email" id="auth-email" autocomplete="email" required value="${esc(authEmail)}"></label>
-        <button class="btn btn-primary" ${authBusy?'disabled':''}>${authBusy?'Sending…':'Email me a code'}</button>`
-      :`<p class="hint" style="margin:0">Sent to <b>${esc(authEmail)}</b>. Check spam if you don't see it.</p>
-        <label class="f"><span>6-digit code</span><input id="auth-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mono" required></label>
-        <button class="btn btn-primary" ${authBusy?'disabled':''}>${authBusy?'Checking…':'Sign in'}</button>
-        <button type="button" class="btn btn-quiet" data-authback="1">Use a different email</button>`}
-      ${authMsg?`<div class="error" role="alert">${esc(authMsg)}</div>`:''}
-    </form></div>`;
-}
-function doneView(){
-  const e=equity();
-  return `<div class="card done-card">
-    <span class="pill" style="--pc:var(--ok)">Submitted</span>
-    <h2 style="font-size:22px">Your application has been received</h2>
-    <div><div class="hint">Application number</div><div class="no">${esc(app.app_no)}</div></div>
-    <p style="margin:0;color:var(--muted)">Submitted on ${fmtDate(app.submitted_at)}. StartupTN will review your eligibility and contact you at <b>${esc(user.email)}</b> about the next step. Quote your application number in any correspondence.</p>
-    <dl class="kv">
-      <dt>Startup</dt><dd>${esc(app.legal_name)}</dd>
-      <dt>District</dt><dd>${esc(app.district)}</dd>
-      <dt>Funding requested</dt><dd>${inr(app.ask_amount)}</dd>
-      <dt>Founders</dt><dd>${founders.map(f=>esc(f.full_name)+' ('+esc(f.community)+', '+esc(f.equity_pct)+'%)').join('<br>')}</dd>
-      <dt>SC/ST equity</dt><dd>${e.scst}%</dd>
-      <dt>Documents</dt><dd>${docs.length+founders.filter(f=>f.cert_path).length} files</dd>
-    </dl></div>`;
-}
-
-/* ---------- data ---------- */
-async function loadApp(){
-  let {data,error}=await sb.from('applications').select('*').eq('applicant_id',user.id).maybeSingle();
-  if(error){toast('Could not load your application. Reload the page to try again.');return;}
-  if(!data){
-    const ins=await sb.from('applications').insert({applicant_email:user.email}).select().single();
-    if(ins.error){toast('Could not start an application. Reload the page to try again.');return;}
-    data=ins.data;
-  }
-  app=data;
-  const [fr,dr]=await Promise.all([
-    sb.from('founders').select('*').eq('application_id',app.id).order('position'),
-    sb.from('documents').select('*').eq('application_id',app.id).order('uploaded_at')
-  ]);
-  founders=fr.data||[];docs=dr.data||[];
-  if(app.status==='draft'&&!founders.length)await addFounder(false);
-  render();
-}
-async function addFounder(rerender=true){
-  const {data,error}=await sb.from('founders').insert({application_id:app.id,position:founders.length,email:founders.length?null:user.email}).select().single();
-  if(error){toast('Could not add a founder. Try again.');return;}
-  founders.push(data);if(rerender){renderBody();refreshLive();}
-}
-async function removeFounder(id){
-  const f=founders.find(x=>x.id===id);if(!f)return;
-  const {error}=await sb.from('founders').delete().eq('id',id);
-  if(error){toast('Could not remove the founder.');return;}
-  if(f.cert_path)sb.storage.from(BUCKET).remove([f.cert_path]);
-  founders=founders.filter(x=>x.id!==id);renderBody();refreshLive();
-}
-function checkFile(file){
-  if(!['application/pdf','image/jpeg','image/png'].includes(file.type)){toast('Use a PDF, JPG or PNG file. Save Word documents as PDF first.');return false;}
-  if(file.size>MAX_MB*1048576){toast('This file is larger than '+MAX_MB+' MB.');return false;}
-  return true;
-}
-async function putFile(kind,file){
-  const path=`${user.id}/${app.id}/${kind}-${Date.now()}-${safeName(file.name)}`;
-  const {error}=await sb.storage.from(BUCKET).upload(path,file,{contentType:file.type,upsert:false});
-  if(error)throw error;return path;
-}
-async function uploadDoc(kind,file,input){
-  if(!checkFile(file)){input.value='';return;}
-  setSave(1);
-  try{
-    const path=await putFile(kind,file);
-    const {data,error}=await sb.from('documents').insert({application_id:app.id,kind,path,file_name:file.name,size_bytes:file.size}).select().single();
-    if(error)throw error;
-    docs.push(data);setSave(-1);toast('Added '+file.name);renderBody();refreshLive();readDocument(kind,path,file.name);
-  }catch(e){setSave(-1,true);toast('Upload failed. Check your connection and try again.');input.value='';}
-}
-async function removeDoc(id){
-  const d=docs.find(x=>x.id===id);if(!d)return;
-  const {error}=await sb.from('documents').delete().eq('id',id);
-  if(error){toast('Could not remove the file.');return;}
-  sb.storage.from(BUCKET).remove([d.path]);docs=docs.filter(x=>x.id!==id);renderBody();refreshLive();
-}
-async function uploadCert(fid,file,input){
-  if(!checkFile(file)){input.value='';return;}
-  setSave(1);
-  try{
-    const path=await putFile('community-cert',file);
-    const {error}=await sb.from('founders').update({cert_path:path,cert_name:file.name}).eq('id',fid);
-    if(error)throw error;
-    const f=founders.find(x=>x.id===fid);f.cert_path=path;f.cert_name=file.name;setSave(-1);toast('Community certificate added');renderBody();refreshLive();readDocument('community-cert',path,file.name,{founderId:fid});
-  }catch(e){setSave(-1,true);toast('Upload failed. Check your connection and try again.');input.value='';}
-}
-async function removeCert(fid){
-  const f=founders.find(x=>x.id===fid);if(!f||!f.cert_path)return;
-  const old=f.cert_path;const {error}=await sb.from('founders').update({cert_path:null,cert_name:null}).eq('id',fid);
-  if(error){toast('Could not remove the certificate.');return;}
-  sb.storage.from(BUCKET).remove([old]);f.cert_path=null;f.cert_name=null;renderBody();refreshLive();
-}
-async function viewFile(path){
-  const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(path,300);
-  if(error||!data){toast('Could not open the file.');return;}
-  window.open(data.signedUrl,'_blank','noopener');
-}
-async function submit(){
-  submitting=true;submitErr='';renderBody();
-  await flushAll();
-  const {data,error}=await sb.rpc('submit_application',{p_id:app.id});
-  submitting=false;
-  if(error){submitErr=error.message||'Could not submit. Try again.';renderBody();return;}
-  app.status='submitted';app.app_no=data;app.submitted_at=new Date().toISOString();
-  window.scrollTo(0,0);render();
-}
-
-/* ---------- events ---------- */
-document.addEventListener('submit',async e=>{
-  if(e.target.id!=='auth-form')return;e.preventDefault();authMsg='';
-  if(authStep==='email'){
-    authEmail=($('auth-email').value||'').trim().toLowerCase();
-    if(!/^\S+@\S+\.\S+$/.test(authEmail)){authMsg='Enter a valid email address.';render();return;}
-    authBusy=true;render();
-    const {error}=await sb.auth.signInWithOtp({email:authEmail,options:{shouldCreateUser:true}});
-    authBusy=false;if(error){authMsg=error.status===429?'Too many requests. Wait a few minutes and try again.':'Could not send the code. Try again.';}else authStep='code';
-    render();setTimeout(()=>{const c=$('auth-code');if(c)c.focus();},0);
-  }else{
-    const code=($('auth-code').value||'').trim();
-    if(!/^\d{6}$/.test(code)){authMsg='Enter the 6-digit code from the email.';render();return;}
-    authBusy=true;render();
-    const {error}=await sb.auth.verifyOtp({email:authEmail,token:code,type:'email'});
-    authBusy=false;if(error){authMsg='That code is wrong or has expired. Request a new one.';render();}
-  }
-});
-document.addEventListener('click',async e=>{
-  const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.authback){authStep='email';authMsg='';render();return;}
-  if(t.dataset.signout){await flushAll();await sb.auth.signOut();return;}
-  if(t.dataset.go!=null){await flushAll();sec=Number(t.dataset.go);submitErr='';render();window.scrollTo({top:0});return;}
-  if(t.dataset.dismissauto){autoNotes=[];renderBody();return;}
-  if(t.dataset.addf){addFounder();return;}
-  if(t.dataset.rmf){removeFounder(t.dataset.rmf);return;}
-  if(t.dataset.rmdoc){removeDoc(t.dataset.rmdoc);return;}
-  if(t.dataset.rmcert){removeCert(t.dataset.rmcert);return;}
-  if(t.dataset.view){viewFile(t.dataset.view);return;}
-  if(t.dataset.addr){const f=t.dataset.addr;app[f]=(app[f]||[]).concat([JSON.parse(t.dataset.blank)]);queueApp(f,app[f]);renderBody();return;}
-  if(t.dataset.rmr){const f=t.dataset.rmr;app[f]=(app[f]||[]).filter((_,i)=>i!==Number(t.dataset.i));queueApp(f,app[f]);renderBody();return;}
-  if(t.dataset.submit){submit();return;}
-});
-function onEdit(e){
-  const el=e.target;if(!app||app.status!=='draft')return;
-  let v=el.type==='checkbox'?el.checked:el.value;
-  if(el.dataset.num)v=num(v);
-  if(el.dataset.a){if(e.type==='input'&&(el.type==='checkbox'||el.tagName==='SELECT'))return;queueApp(el.dataset.a,v===''?null:v);return;}
-  if(el.dataset.fo){
-    if(e.type==='input'&&(el.type==='checkbox'||el.tagName==='SELECT'))return;
-    queueFounder(el.dataset.fo,el.dataset.k,v===''?null:v);
-    if(el.dataset.k==='community'&&e.type==='change'){requestBody();}
+  var answered=Q.filter(function(q){return ans[q.id];}).length;
+  var fails=Q.filter(function(q){return ans[q.id]==='no';});
+  if(!answered){res.className='result wait';res.innerHTML=t({en:'Your result will appear here.',ta:'உங்கள் முடிவு இங்கே தெரியும்.'});return;}
+  if(fails.length){
+    res.className='result no';
+    var msme=fails.some(function(q){return q.msme;});
+    res.innerHTML='<b>'+t({en:'You may not qualify yet',ta:'நீங்கள் இன்னும் தகுதி பெறாமல் இருக்கலாம்'})+'</b><ul>'+fails.map(function(q){return '<li>'+t(q.no)+'</li>';}).join('')+'</ul>'+
+      (msme?'<p style="margin-top:10px">'+t({en:'If your company is not a startup under the policy, the MSME Department may be able to help.',ta:'கொள்கையின்படி உங்கள் நிறுவனம் புத்தொழில் நிறுவனம் அல்ல எனில், MSME துறை உதவலாம்.'})+'</p>':'')+
+      '<p style="margin-top:10px">'+t({en:'Check the details with the fund team before you apply.',ta:'விண்ணப்பிக்கும் முன் நிதிக் குழுவுடன் விவரங்களைச் சரிபார்க்கவும்.'})+'</p>';
     return;
   }
-  if(el.dataset.r){
-    if(e.type==='input'&&el.tagName==='SELECT')return;
-    const f=el.dataset.r,i=Number(el.dataset.i);const rows=(app[f]||[]).map(r=>Object.assign({},r));rows[i][el.dataset.k]=v;queueApp(f,rows);return;
-  }
-  if(el.dataset.rev){
-    const rows=FYS.map(fy=>{const r=(app.revenue_history||[]).find(x=>x.fy===fy)||{fy,revenue:null};return Object.assign({},r);});
-    rows.find(r=>r.fy===el.dataset.rev).revenue=num(el.value);queueApp('revenue_history',rows);return;
-  }
+  if(answered<Q.length){res.className='result wait';res.innerHTML=t({en:'Keep going: '+(Q.length-answered)+' more to answer.',ta:'தொடருங்கள்: இன்னும் '+(Q.length-answered)+' கேள்விகள் உள்ளன.'});return;}
+  res.className='result ok';
+  res.innerHTML='<b>'+t({en:'You appear to meet the basic criteria',ta:'அடிப்படைத் தகுதிகளை நீங்கள் பூர்த்தி செய்வதாகத் தெரிகிறது'})+'</b><p style="margin-top:6px">'+t({en:'The StartupTN team verifies everything, including community certificates, after you apply.',ta:'விண்ணப்பித்த பின், சமூகச் சான்றிதழ்கள் உட்பட அனைத்தையும் ஸ்டார்ட்அப்டிஎன் குழு சரிபார்க்கும்.'})+'</p><a class="btn btn-primary" href="apply/">'+t({en:'Start your application',ta:'விண்ணப்பத்தைத் தொடங்குங்கள்'})+'</a>';
 }
-document.addEventListener('input',onEdit);
-document.addEventListener('change',e=>{
-  const el=e.target;
-  if(el.type==='file'&&el.files&&el.files[0]){
-    if(el.dataset.doc)uploadDoc(el.dataset.doc,el.files[0],el);
-    else if(el.dataset.cert)uploadCert(el.dataset.cert,el.files[0],el);
-    return;
-  }
-  onEdit(e);
-});
-
-/* ---------- autofill from uploaded documents ---------- */
-const READ_KIND={pitch_deck:'pitch_deck',incorporation:'incorporation',cap_table:'cap_table','community-cert':'community_cert'};
-const READ_LABEL={pitch_deck:'pitch deck',incorporation:'certificate of incorporation',cap_table:'shareholding pattern',community_cert:'community certificate'};
-const FIELD_LABEL={legal_name:'Registered name',entity_type:'Entity type',cin:'CIN / LLPIN',incorporation_date:'Date of incorporation',address:'Registered address',district:'District',pincode:'PIN code',brand_name:'Brand name',website:'Website',sector:'Sector',stage:'Stage',problem:'Problem',solution:'Solution',business_model:'Business model',revenue_model:'Revenue model',target_customers:'Target customers',competitors:'Competitors',usp:'What makes you different',scalability:'Market and scalability',traction:'Traction',key_team:'Key team',fulltime_employees:'Full-time employees',ask_amount:'Funding requested',monthly_revenue:'Monthly revenue'};
-let reading=0, autoKeys=new Set(), autoNotes=[];
-const NOT_PERSON=/\b(pvt|private|ltd|limited|llp|fund|ventures?|capital|trust|esop|pool|partners|holdings|investments?|bank|foundation)\b/i;
-function normName(n){return String(n||'').toLowerCase().replace(/\b(mr|mrs|ms|dr|shri|smt|thiru|tmt)\b\.?/g,'').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();}
-function sameName(a,b){const x=normName(a),y=normName(b);if(!x||!y)return true;if(x===y)return true;const xs=x.split(' '),ys=y.split(' ');const [sm,lg]=xs.length<=ys.length?[xs,ys]:[ys,xs];return sm.every(w=>lg.includes(w)||lg.some(l=>l[0]===w&&w.length===1));}
-function cleanText(v,max){if(typeof v!=='string')return null;v=v.replace(/\s+/g,' ').trim();return v?v.slice(0,max||2000):null;}
-function cleanNum(v){return typeof v==='number'&&isFinite(v)&&v>=0?Math.round(v):null;}
-function fillApp(field,value,note){
-  if(value==null||value==='')return;
-  if(blank(app[field])){queueApp(field,value);autoKeys.add('a:'+field);note.filled.push(FIELD_LABEL[field]||field);}
-  else if(String(app[field]).trim()!==String(value).trim()&&['legal_name','cin','incorporation_date'].includes(field)){
-    note.warn.push((FIELD_LABEL[field]||field)+': the form says "'+app[field]+'" but the document says "'+value+'". Check which is right.');}
-}
-function applyReading(kind,f,ctx,note){
-  if(kind==='incorporation'){
-    fillApp('legal_name',cleanText(f.legal_name,200),note);
-    fillApp('entity_type',ENTITY.includes(f.entity_type)?f.entity_type:null,note);
-    fillApp('cin',cleanText(f.cin,25),note);
-    fillApp('incorporation_date',/^\d{4}-\d{2}-\d{2}$/.test(f.incorporation_date||'')?f.incorporation_date:null,note);
-    fillApp('address',cleanText(f.address,500),note);
-    fillApp('district',DISTRICTS.includes(f.district)?f.district:null,note);
-    fillApp('pincode',/^\d{6}$/.test(f.pincode||'')?f.pincode:null,note);
-  }else if(kind==='pitch_deck'){
-    fillApp('brand_name',cleanText(f.brand_name,120),note);
-    fillApp('website',/^https?:\/\/\S+$/i.test(f.website||'')?f.website.slice(0,200):null,note);
-    fillApp('sector',cleanText(f.sector,100),note);
-    fillApp('stage',STAGES.some(x=>x[0]===f.stage)?f.stage:null,note);
-    ['problem','solution','business_model','revenue_model','target_customers','competitors','usp','scalability','traction','key_team'].forEach(k=>fillApp(k,cleanText(f[k],1500),note));
-    ['fulltime_employees','ask_amount','monthly_revenue'].forEach(k=>fillApp(k,cleanNum(f[k]),note));
-  }else if(kind==='cap_table'){
-    return applyCapTable(f,note);
-  }else if(kind==='community_cert'){
-    const fo=founders.find(x=>x.id===ctx.founderId);if(!fo)return;
-    const nm=cleanText(f.holder_name,120);
-    if(nm&&blank(fo.full_name)){queueFounder(fo.id,'full_name',nm);autoKeys.add('f:'+fo.id+':full_name');note.filled.push('Founder name');}
-    else if(nm&&!sameName(nm,fo.full_name))note.warn.push('The name on the certificate ("'+nm+'") does not match the founder name you entered ("'+fo.full_name+'"). The certificate must be in the founder\'s own name.');
-    if(!nm&&!f.community)note.warn.push('We could not read this file as a community certificate. Check that you uploaded the right document and that it is clear.');
-    if(f.community==='Other')note.warn.push('This certificate does not appear to be an SC or ST certificate.');
-    else if((f.community==='SC'||f.community==='ST')&&fo.community&&f.community!==fo.community)note.warn.push('The certificate appears to say '+f.community+' but you selected '+fo.community+' for this founder. Check and correct.');
-  }
-}
-async function applyCapTable(f,note){
-  const list=Array.isArray(f.shareholders)?f.shareholders.slice(0,15):[];
-  if(!list.length){note.warn.push('We could not read any shareholders from this file. Enter the founders and percentages by hand.');return;}
-  const skipped=[];
-  for(const sh of list){
-    const name=cleanText(sh&&sh.name,120);const pct=typeof sh.equity_pct==='number'&&sh.equity_pct>=0&&sh.equity_pct<=100?Math.round(sh.equity_pct*100)/100:null;
-    if(!name||pct==null)continue;
-    if(NOT_PERSON.test(name)){skipped.push(name+' ('+pct+'%)');continue;}
-    let fo=founders.find(x=>sameName(x.full_name,name)&&!blank(x.full_name));
-    if(!fo)fo=founders.find(x=>blank(x.full_name)&&blank(x.equity_pct));
-    if(!fo){
-      if(founders.length>=8)continue;
-      const r=await sb.from('founders').insert({application_id:app.id,position:founders.length}).select().single();
-      if(r.error)continue;fo=r.data;founders.push(fo);
-    }
-    if(blank(fo.full_name)){queueFounder(fo.id,'full_name',name);autoKeys.add('f:'+fo.id+':full_name');note.filled.push('Founder: '+name);}
-    if(blank(fo.equity_pct)){queueFounder(fo.id,'equity_pct',pct);autoKeys.add('f:'+fo.id+':equity_pct');}
-    else if(Number(fo.equity_pct)!==pct)note.warn.push(name+': you entered '+fo.equity_pct+'% but the shareholding pattern shows '+pct+'%.');
-  }
-  note.filled.push('Shareholding percentages');
-  if(skipped.length)note.info.push('Not added as founders because they look like companies or funds: '+skipped.join(', ')+'. Their shares still count toward 100%.');
-  note.info.push('Community and "holds control" are never filled in automatically. Set them yourself for each founder.');
-}
-async function readDocument(kindKey,path,fileName,ctx){
-  const kind=READ_KIND[kindKey];if(!kind||!sb)return;
-  reading++;renderBody();
-  const note={title:fileName||READ_LABEL[kind],kind:READ_LABEL[kind],filled:[],warn:[],info:[]};
-  try{
-    const {data,error}=await sb.functions.invoke('extract-document',{body:{path,kind}});
-    if(error||!data||!data.fields)throw error||new Error('empty');
-    await applyReading(kind,data.fields,ctx||{},note);
-    if(!note.filled.length&&!note.warn.length)note.info.push('Nothing could be read from this file. Fill the form by hand.');
-  }catch(e){
-    note.info.push('We could not read this file automatically. You can fill the form by hand.');
-  }
-  reading--;autoNotes=autoNotes.filter(n=>n.title!==note.title).concat([note]);
-  await flushAll();renderBody();refreshLive();
-}
-function autoPanel(){
-  if(!reading&&!autoNotes.length)return '';
-  const busy=reading?`<div class="auto-row"><b>Reading your document…</b> <span class="hint">This takes a few seconds. Keep working if you like; we only fill empty fields.</span></div>`:'';
-  const notes=autoNotes.map(n=>`<div class="auto-row"><b>From your ${esc(n.kind)}</b>${n.filled.length?`<div class="hint">Filled: ${n.filled.map(esc).join(', ')}.</div>`:''}
-    ${n.warn.map(w=>`<div class="auto-warn">⚠ ${esc(w)}</div>`).join('')}${n.info.map(w=>`<div class="hint">${esc(w)}</div>`).join('')}</div>`).join('');
-  return `<div class="card auto" role="status"><div class="auto-h"><b>Filled from your documents</b>${autoNotes.length&&!reading?'<button type="button" class="btn btn-sm btn-quiet" data-dismissauto="1">Dismiss</button>':''}</div>
-    <p class="hint" style="margin:0 0 8px">These answers were suggested by reading your files. They may contain mistakes. Check every highlighted field before you submit; you are responsible for what is submitted.</p>${busy}${notes}</div>`;
-}
-const AI_NOTICE='Files you add here are read automatically by an AI service to suggest answers for the form. You can change everything it fills.';
-
-/* ---------- boot ---------- */
-function boot(){
-  if(window.supabase&&CFG.supabaseUrl&&!/YOUR-/.test(CFG.supabaseUrl)){
-    sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);
-    sb.auth.onAuthStateChange((evt,session)=>{
-      const u=session&&session.user||null;
-      if((u&&u.id)===(user&&user.id))return;
-      user=u;app=null;founders=[];docs=[];sec=0;authStep='email';autoKeys=new Set();autoNotes=[];reading=0;
-      render();if(user)loadApp();
-    });
-  }
-  render();
-}
-boot();
+form.addEventListener('change',function(e){if(e.target.name){ans[e.target.name]=e.target.value;render();}});
+buildForm();
+var saved=null;try{saved=localStorage.getItem('scst-lang');}catch(_){}
+setLang(saved==='ta'?'ta':'en');
 })();
 </script>
 </body>

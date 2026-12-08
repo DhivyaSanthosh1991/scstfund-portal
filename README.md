@@ -99,6 +99,16 @@ Not yet tested against a real Supabase project: email delivery, file uploads to 
 
 To rerun them: `cd tests && npm install && npm test`.
 
+## Site layout
+
+- `/` public home page for the scheme (bilingual English/Tamil, eligibility guide, process, terms, FAQ, contacts)
+- `/apply/` the application form (sign-in by emailed code)
+- `/review/` staff pipeline
+
+Home page text comes from the scheme brochure and the Terms and Conditions. Tamil text for the definition,
+fund description and eligibility is the brochure's own wording; the rest was written for this site and should be
+checked by a Tamil-speaking colleague before launch.
+
 ## Autofill from uploaded documents
 
 When an applicant uploads a pitch deck, certificate of incorporation, shareholding pattern or a founder's
