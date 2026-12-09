@@ -21,10 +21,10 @@ const num = (d: string) => ({ type: ["number", "null"], description: d });
 
 const KINDS: Record<string, { what: string; schema: Record<string, unknown> }> = {
   incorporation: {
-    what: "a certificate of incorporation (company, LLP or partnership registration)",
+    what: "a certificate of incorporation or business registration (company, LLP, partnership or proprietorship registration such as Udyam, GST or shop establishment)",
     schema: {
       legal_name: str("Registered name exactly as on the certificate"),
-      entity_type: { type: ["string", "null"], enum: ["Private Limited Company", "Limited Liability Partnership (LLP)", "Registered Partnership Firm", "Other", null] },
+      entity_type: { type: ["string", "null"], enum: ["Private Limited Company", "Limited Liability Partnership (LLP)", "Registered Partnership Firm", "Proprietorship", "Other", null] },
       cin: str("CIN or LLPIN exactly as printed"),
       incorporation_date: str("Date of incorporation as YYYY-MM-DD"),
       address: str("Registered office address if printed"),

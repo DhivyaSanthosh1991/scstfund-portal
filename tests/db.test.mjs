@@ -88,8 +88,8 @@ await as(A, async () => {
 // 6. complete everything and submit
 const appNo = await as(A, async () => {
   await q(`update founders set has_control=true where application_id=$1 and community='SC'`, [appId]);
-  await q(`update founders set cert_path=$2, cert_name='cert.pdf' where application_id=$1 and community in ('SC','ST')`, [appId, `${A}/${appId}/cert.pdf`]);
-  for (const k of ['pitch_deck','incorporation','cap_table'])
+  await q(`update founders set cert_path=$2, cert_name='cert.pdf' where application_id=$1`, [appId, `${A}/${appId}/cert.pdf`]);
+  for (const k of ['pitch_deck','incorporation','cap_table','financials'])
     await q(`insert into documents(application_id, kind, path, file_name) values ($1,$2,$3,$4)`, [appId, k, `${A}/${appId}/${k}.pdf`, k + '.pdf']);
   const fake = await err(q(`insert into documents(application_id, kind, path, uploaded_by_staff) values ($1,'im','staff/x.pdf',true)`, [appId]));
   ok(fake !== null, 'applicant cannot add a staff document');

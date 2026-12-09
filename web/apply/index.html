@@ -88,15 +88,15 @@ const BUCKET = CFG.bucket || 'application-docs';
 const MAX_MB = 10;
 const ACCEPT = 'application/pdf,image/jpeg,image/png';
 const DISTRICTS = ['Ariyalur','Chengalpattu','Chennai','Coimbatore','Cuddalore','Dharmapuri','Dindigul','Erode','Kallakurichi','Kancheepuram','Kanniyakumari','Karur','Krishnagiri','Madurai','Mayiladuthurai','Nagapattinam','Namakkal','Nilgiris','Perambalur','Pudukkottai','Ramanathapuram','Ranipet','Salem','Sivaganga','Tenkasi','Thanjavur','Theni','Thoothukudi','Tiruchirappalli','Tirunelveli','Tirupathur','Tiruppur','Tiruvallur','Tiruvannamalai','Tiruvarur','Vellore','Viluppuram','Virudhunagar'];
-const ENTITY = ['Private Limited Company','Limited Liability Partnership (LLP)','Registered Partnership Firm','Other'];
+const ENTITY = ['Private Limited Company','Limited Liability Partnership (LLP)','Registered Partnership Firm','Proprietorship','Other'];
 const STAGES = [['idea','Idea stage'],['prototype','Prototype'],['early','Early stage (product in market)'],['growth','Growth stage (scaling revenue)']];
 const FYS = ['2023-24','2024-25','2025-26'];
 const INSTRUMENTS = ['Grant','Equity','Debt','Convertible note','Other'];
 const DOCS = [
   {kind:'pitch_deck', label:'Pitch deck', req:true},
-  {kind:'incorporation', label:'Certificate of incorporation', req:true},
+  {kind:'incorporation', label:'Certificate of incorporation or business registration', req:true, hint:'For a proprietorship, a registration such as Udyam, GST or shop establishment.'},
   {kind:'cap_table', label:'Shareholding pattern / cap table', req:true, hint:'Shows each shareholder and their percentage.'},
-  {kind:'financials', label:'Financial statements (last 2–3 years)', multi:true},
+  {kind:'financials', label:'Financial statements (last 2–3 years)', req:true, multi:true},
   {kind:'quotation', label:'Quotations for capital expenditure', multi:true},
   {kind:'loi', label:'Letters of intent, purchase orders or testimonials', multi:true},
   {kind:'other', label:'Other supporting documents (patents, certifications)', multi:true}
@@ -181,7 +181,7 @@ function missing(){
   if(e.total>100)add(1,'Founder shareholding adds up to more than 100%');
   if(e.scst<=50)add(1,'SC/ST founders must together hold more than 50% of equity (now '+e.scst+'%)');
   if(e.ctrl===0)add(1,'At least one SC/ST founder holding operational and management control');
-  if(founders.some(f=>(f.community==='SC'||f.community==='ST')&&!f.cert_path))add(1,'Community certificate for every SC/ST founder');
+  if(founders.some(f=>!f.cert_path))add(1,'Community certificate for every founder');
   if(blank(app.control_details))add(1,'How operational and management control is held');
   if(!app.declare_control)add(1,'Declaration on equity and control');
   ['problem','solution','business_model','revenue_model'].forEach((k,i)=>{if(blank(app[k]))add(2,['Problem','Solution','Business model','Revenue model'][i]);});
@@ -219,7 +219,7 @@ function sStartup(){
     ${F('legal_name','Registered name of the startup',{req:true,wide:true})}
     ${F('brand_name','Brand or trade name')}
     ${F('entity_type','Entity type',{req:true,type:'select',opts:ENTITY})}
-    ${F('cin','CIN / LLPIN',{hint:'As on the certificate of incorporation'})}
+    ${F('cin','CIN / LLPIN',{hint:'As on the certificate of incorporation, if you have one'})}
     ${F('incorporation_date','Date of incorporation',{req:true,type:'date'})}
     ${F('address','Registered address',{req:true,type:'area'})}
     ${F('district','District',{req:true,type:'select',opts:DISTRICTS})}
@@ -255,7 +255,7 @@ function founderCard(f,i){
       <label class="check wide"><input type="checkbox" ${at('has_control')} ${f.has_control?'checked':''}><span>Holds operational and management control (for example Managing Director, CEO or Managing Partner)</span></label>
       <label class="f"><span>LinkedIn or profile link</span><input type="url" ${at('linkedin')} value="${v('linkedin')}"></label>
       <label class="f wide"><span>Education and experience</span><textarea ${at('background')}>${v('background')}</textarea></label>
-      ${sc?fileBox('Community certificate',f.cert_path?[{path:f.cert_path,file_name:f.cert_name}]:[],`data-cert="${f.id}"`,{req:true,del:()=>`data-rmcert="${f.id}"`,hint:'Issued by the competent authority in the founder\'s name.'}):''}
+      ${fileBox('Community certificate',f.cert_path?[{path:f.cert_path,file_name:f.cert_name}]:[],`data-cert="${f.id}"`,{req:true,del:()=>`data-rmcert="${f.id}"`,hint:'Issued by the competent authority in the founder\'s own name. Required for every founder.'})}
     </div></div>`;
 }
 function sFounders(){
@@ -369,9 +369,9 @@ function renderBody(){
 function authView(){
   return `<div class="intro"><div class="card" style="display:flex;flex-direction:column;gap:12px">
       <h2 style="font-size:20px">Who can apply</h2>
-      <p style="margin:0;color:var(--muted)">Startups registered in Tamil Nadu in which SC/ST founders together hold more than 50% of the equity, with operational and management control vested in SC/ST shareholders.</p>
+      <p style="margin:0;color:var(--muted)">Startups (private limited companies, partnership firms, LLPs and proprietorships) registered in Tamil Nadu in which SC/ST founders together hold more than 50% of the equity, with operational and management control vested in SC/ST shareholders.</p>
       <h3 style="font-size:15px;margin-top:6px">Keep these ready</h3>
-      <ul><li>Community certificate for each SC/ST founder</li><li>Certificate of incorporation</li><li>Shareholding pattern or cap table</li><li>Pitch deck</li><li>Financial statements, if available</li></ul>
+      <ul><li>Community certificate for all founders</li><li>Certificate of incorporation or business registration</li><li>Shareholding pattern or cap table</li><li>Pitch deck</li><li>Financial statements</li></ul>
       <p class="hint" style="margin:0">You can save and come back. Sign in with the same email to continue.${CFG.helpEmail?' Questions: <span class="mono">'+esc(CFG.helpEmail)+'</span>':''}</p>
     </div>
     <form class="card auth-form" id="auth-form" style="display:flex;flex-direction:column;gap:14px" novalidate>
@@ -594,8 +594,7 @@ function applyReading(kind,f,ctx,note){
     if(nm&&blank(fo.full_name)){queueFounder(fo.id,'full_name',nm);autoKeys.add('f:'+fo.id+':full_name');note.filled.push('Founder name');}
     else if(nm&&!sameName(nm,fo.full_name))note.warn.push('The name on the certificate ("'+nm+'") does not match the founder name you entered ("'+fo.full_name+'"). The certificate must be in the founder\'s own name.');
     if(!nm&&!f.community)note.warn.push('We could not read this file as a community certificate. Check that you uploaded the right document and that it is clear.');
-    if(f.community==='Other')note.warn.push('This certificate does not appear to be an SC or ST certificate.');
-    else if((f.community==='SC'||f.community==='ST')&&fo.community&&f.community!==fo.community)note.warn.push('The certificate appears to say '+f.community+' but you selected '+fo.community+' for this founder. Check and correct.');
+    if(f.community&&fo.community&&f.community!==fo.community)note.warn.push('The certificate appears to say '+f.community+' but you selected '+fo.community+' for this founder. Check and correct.');
   }
 }
 async function applyCapTable(f,note){

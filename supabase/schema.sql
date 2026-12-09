@@ -244,15 +244,17 @@ begin
   if n_ctrl = 0 then
     errs := array_append(errs, 'at least one SC/ST founder holding operational and management control');
   end if;
-  if exists (select 1 from public.founders where application_id = p_id
-             and community in ('SC','ST') and cert_path is null) then
-    errs := array_append(errs, 'community certificate for every SC/ST founder');
+  if exists (select 1 from public.founders where application_id = p_id and cert_path is null) then
+    errs := array_append(errs, 'community certificate for every founder');
   end if;
   if not exists (select 1 from public.documents where application_id = p_id and kind = 'pitch_deck' and not uploaded_by_staff) then
     errs := array_append(errs, 'pitch deck');
   end if;
   if not exists (select 1 from public.documents where application_id = p_id and kind = 'incorporation' and not uploaded_by_staff) then
-    errs := array_append(errs, 'certificate of incorporation');
+    errs := array_append(errs, 'certificate of incorporation or business registration');
+  end if;
+  if not exists (select 1 from public.documents where application_id = p_id and kind = 'financials' and not uploaded_by_staff) then
+    errs := array_append(errs, 'financial statements');
   end if;
   if not exists (select 1 from public.documents where application_id = p_id and kind = 'cap_table' and not uploaded_by_staff) then
     errs := array_append(errs, 'shareholding pattern / cap table');

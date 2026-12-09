@@ -116,6 +116,11 @@ console.log('Application form');
   const f2 = tables.founders[1].id;
   setVal(w, d.getElementById(`fo-${f2}-community`), 'ST', 'change'); await tick(20);
   setVal(w, d.getElementById(`fo-${f2}-equity_pct`), '15');
+  click(w, d.querySelector('[data-addf]')); await tick(80);
+  const f3 = tables.founders[2].id;
+  setVal(w, d.getElementById(`fo-${f3}-community`), 'Other', 'change'); await tick(20);
+  ok(!!d.querySelector(`[data-cert="${f3}"]`), 'every founder, including non-SC/ST, gets a community certificate upload');
+  click(w, d.querySelector(`[data-rmf="${f3}"]`)); await tick(60);
   setVal(w, d.getElementById(`fo-${fid}-has_control`), true, 'change');
   const mt = d.getElementById('meter').textContent;
   ok(/55%/.test(mt) && /Meets the more-than-50% equity rule/.test(mt) && /holds management control/.test(mt), 'SC + ST combined 55% with control passes');
@@ -137,11 +142,14 @@ console.log('Application form');
 
   click(w, d.querySelector('[data-go="6"]')); await tick(60);
   ok(d.querySelectorAll('input[type=file][data-doc]').length === 7, 'seven document slots');
+  click(w, d.querySelector('[data-go="0"]')); await tick(60);
+  ok([...d.querySelectorAll('#a-entity_type option')].some(o => o.value === 'Proprietorship'), 'entity type offers Proprietorship');
+  click(w, d.querySelector('[data-go="6"]')); await tick(60);
 
   click(w, d.querySelector('[data-go="7"]')); await tick(60);
   const items = d.querySelectorAll('#checklist li.no').length;
   ok(items > 0 && d.getElementById('submit-btn').disabled, 'submit stays disabled while items are missing (' + items + ' open)');
-  ok(/Community certificate for every SC\/ST founder/.test(d.getElementById('checklist').textContent), 'checklist names missing certificates');
+  ok(/Community certificate for every founder/.test(d.getElementById('checklist').textContent) && /Financial statements/.test(d.getElementById('checklist').textContent), 'checklist names missing certificates and financial statements');
 
   // Pretend everything is filled and submit.
   Object.assign(tables.applications[0], {});
