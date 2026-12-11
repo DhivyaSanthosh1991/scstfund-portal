@@ -136,8 +136,9 @@ const CFG=window.SCST_CONFIG||{};
 const BUCKET=CFG.bucket||'application-docs';
 const PHASES={1:{name:'Phase 1',sub:'Screening',color:'var(--p1)'},2:{name:'Phase 2',sub:'BDD & committees',color:'var(--p2)'},3:{name:'Phase 3',sub:'Term sheet to funding',color:'var(--p3)'}};
 const STEPS=[
-  {key:'validation',phase:1,title:'Application validation',short:'Validation',who:'Check SC/ST eligibility, completeness and duplicates'},
-  {key:'pitch',phase:1,title:'Pitch to subject matter expert',short:'SME pitch',who:'StartupTN team member handling the fund'},
+  {key:'screening',phase:1,title:'Screening',short:'Screening',who:'Fund team checks the initial application against the eligibility criteria, then selects or rejects it'},
+  {key:'detailed',phase:1,title:'Detailed application',short:'Detailed form',who:'Selected startup completes the detailed application'},
+  {key:'detailed_review',phase:1,title:'Detailed application review',short:'Detailed review',who:'Fund team reviews the detailed application before it goes to BDD'},
   {key:'bdd',phase:2,title:'Business due diligence (IM)',short:'With BDD partner',who:'BDD partner (vendor) prepares the IM'},
   {key:'ic',phase:2,title:'Investment Committee',short:'IC review',who:'IC decides on the IM and discussion with the startup'},
   {key:'psc',phase:2,title:'PSC review',short:'PSC review',who:'PSC decides on the IM and discussion with the startup'},
@@ -181,17 +182,19 @@ function D(a){return R(a).data||{};}           // review data (SOP step records)
 function sdoc(a,kind){return (a.documents||[]).filter(d=>d.kind===kind&&d.uploaded_by_staff).slice(-1)[0];}
 function equity(a){let t=0,s=0,c=0;(a.founders||[]).forEach(f=>{const e=Number(f.equity_pct)||0;t+=e;if(f.community==='SC'||f.community==='ST'){s+=e;if(f.has_control)c++;}});return {total:Math.round(t*100)/100,scst:Math.round(s*100)/100,ctrl:c};}
 function pitchTotal(a){let t=0,n=0;PARAMS.forEach(([k])=>{const v=Number(get(D(a),'pitch.scores.'+k));if(v){t+=v;n++;}});return {t,n};}
+function lastMail(a){return (a.notifications||[]).filter(n=>n.kind==='screening').sort((x,y)=>String(y.sent_at).localeCompare(String(x.sent_at)))[0];}
+function mailPending(a){if(!a.screening_result)return false;const m=lastMail(a);return !m||m.sent_at<a.screened_at;}
 function stageLabel(v){const f=STAGE_TYPES.find(x=>x[0]===v);return v&&f?f[1]:'';}
 
 /* ---------- data ---------- */
 async function loadAll(){
-  const {data,error}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*)').eq('status','submitted').order('submitted_at',{ascending:false});
+  const {data,error}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*), notifications(*)').eq('status','submitted').order('submitted_at',{ascending:false});
   if(error){loadErr='Could not load applications. Reload the page to try again.';loaded=true;renderAll();return;}
   apps=(data||[]).map(a=>{a.review=one(a.reviews)||{};delete a.reviews;(a.founders||[]).sort((x,y)=>x.position-y.position);return a;});
   loaded=true;loadErr='';renderAll();
 }
 async function reloadOne(id){
-  const {data}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*)').eq('id',id).single();
+  const {data}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*), notifications(*)').eq('id',id).single();
   if(data){data.review=one(data.reviews)||{};delete data.reviews;const i=apps.findIndex(a=>a.id===id);if(i>=0)apps[i]=data;else apps.unshift(data);}
 }
 async function loadStaff(){const {data}=await sb.from('staff').select('user_id,full_name,email');(data||[]).forEach(s=>{staffList[s.user_id]=s.full_name||s.email;});}
@@ -238,11 +241,12 @@ async function uploadStaffDoc(a,kind,file,input){
 /* ---------- next action ---------- */
 function nextAction(a){
   const r=R(a),d=D(a);
-  if(r.status&&r.status!=='active'){const o=OUTCOMES[r.status];return (o?o.label:'Closed')+(r.closed_reason?' · '+r.closed_reason:'');}
+  if(r.status&&r.status!=='active'){const o=OUTCOMES[r.status];const m=r.status==='rejected'&&r.closed_at_step==='screening'&&mailPending(a)?' · Send the rejection email':'';return (o?o.label:'Closed')+(r.closed_reason?' · '+r.closed_reason:'')+m;}
   const b=d.bdd||{},t=d.termSheet||{},dd=d.dd||{},ss=d.ssha||{};
   switch(r.stage){
-    case 'validation':return 'Verify eligibility and documents';
-    case 'pitch':return d.pitch&&d.pitch.date?'Record SME evaluation':'Schedule pitch with SME';
+    case 'screening':return 'Check eligibility, then select or reject';
+    case 'detailed':return mailPending(a)?'Send the selection email to the applicant':'Awaiting detailed application from the startup';
+    case 'detailed_review':return 'Review the detailed application';
     case 'bdd':return !b.sharedOn?'Share referral with BDD partner':!b.imReceivedOn?'Awaiting IM from BDD partner':'Send IM to Investment Committee';
     case 'ic':return 'IC decision pending';
     case 'psc':return 'PSC decision pending';
@@ -337,7 +341,7 @@ function appView(a){
   const docs=(a.documents||[]).filter(d=>!d.uploaded_by_staff);
   return `
   <div class="card"><div class="card-h">Eligibility (as declared)</div>
-    <div class="elig"><span class="pill" style="--pc:${e.scst>50?'var(--ok)':'var(--danger)'}">SC/ST equity ${e.scst}%</span>
+    <div class="elig"><span class="pill" style="--pc:${e.scst>51?'var(--ok)':'var(--danger)'}">SC/ST equity ${e.scst}%</span>
       <span class="pill" style="--pc:${e.ctrl?'var(--ok)':'var(--danger)'}">${e.ctrl?'Control with SC/ST founder':'Control not with SC/ST founder'}</span>
       <span class="pill" style="--pc:${e.total<=100?'var(--muted)':'var(--danger)'}">Total listed ${e.total}%</span></div>
     <div class="tbl-wrap"><table><thead><tr><th>Founder</th><th>Community</th><th>Equity</th><th>Control</th><th>Certificate</th></tr></thead><tbody>
@@ -348,7 +352,7 @@ function appView(a){
     ${kv('Registered name',t(a.legal_name))}${kv('Brand',t(a.brand_name))}${kv('Entity type',t(a.entity_type))}${kv('CIN / LLPIN',t(a.cin))}
     ${kv('Incorporated',fmtDate(a.incorporation_date))}${kv('Address',t(a.address)+(a.pincode?' – '+t(a.pincode):''))}${kv('District',t(a.district))}
     ${kv('DPIIT no.',t(a.dpiit_no))}${kv('StartupTN ID',t(a.startuptn_id))}${kv('GSTIN',t(a.gstin))}${kv('Website',t(a.website))}${kv('Sector',t(a.sector))}${kv('Stage (self-declared)',t(stageLabel(a.stage)))}
-    ${kv('Applicant email',t(a.applicant_email))}${kv('Submitted',fmtDate(a.submitted_at))}</dl></div>
+    ${kv('Applicant',t(a.applicant_name))}${kv('Mobile',t(a.mobile))}${kv('Applicant email',t(a.applicant_email))}${kv('Financial year',t(a.fy))}${kv('Submitted',fmtDate(a.submitted_at))}</dl></div>
   <div class="card"><div class="card-h">Business</div><dl class="kv">
     ${kv('Problem',t(a.problem))}${kv('Solution',t(a.solution))}${kv('Business model',t(a.business_model))}${kv('Revenue model',t(a.revenue_model))}
     ${kv('Target customers',t(a.target_customers))}${kv('Competitors',t(a.competitors))}${kv('Differentiation',t(a.usp))}${kv('Market & scalability',t(a.scalability))}${kv('Traction',t(a.traction))}</dl></div>
@@ -381,15 +385,12 @@ function headerLines(a){
     'FOUNDERS',...(a.founders||[]).map(f=>`  ${f.full_name} — ${f.designation||'—'}, ${f.equity_pct}% equity${f.has_control?', holds management control':''}${f.email?', '+f.email:''}${f.phone?', '+f.phone:''}`)];
 }
 function bddPacket(a){
-  const d=D(a),p=d.pitch||{};const {t,n}=pitchTotal(a);
+  const d=D(a);
   const L=['TN SC/ST STARTUP FUND — REFERRAL FOR BUSINESS DUE DILIGENCE','',...headerLines(a),'',
     'FROM THE APPLICATION',`Problem: ${a.problem||'—'}`,`Solution: ${a.solution||'—'}`,`Business model: ${a.business_model||'—'}`,`Revenue model: ${a.revenue_model||'—'}`,`Traction: ${a.traction||'—'}`,
     ...(a.revenue_history||[]).filter(r=>r.revenue!=null).map(r=>`Revenue FY ${r.fy}: ${inr(r.revenue)}`),
     `Funding requested: ${inr(a.ask_amount)}`,...(a.utilisation||[]).map(u=>`  ${u.head}: ${inr(u.amount)}`),'',
-    'PHASE 1 SCREENING (StartupTN)',`Eligibility verified: ${get(d,'validation.equityVerified')&&get(d,'validation.controlVerified')&&get(d,'validation.certVerified')?'yes':'see notes'}`,
-    `SME pitch on ${fmtDate(p.date)} · Stage: ${stageLabel(p.startupStage)||'—'}`];
-  PARAMS.forEach(([k,l])=>{const sc=get(d,'pitch.scores.'+k),nt=get(d,'pitch.notes.'+k);L.push(`  ${l}: ${sc?sc+'/5':'not scored'}${nt?' — '+nt:''}`);});
-  L.push(`  Total: ${n?t+'/'+(n*5):'—'}`);if(p.observations)L.push(`SME observations: ${p.observations}`);
+    'SCREENING (StartupTN)',`Eligibility verified: ${get(d,'screening.equityVerified')&&get(d,'screening.controlVerified')&&get(d,'screening.certVerified')?'yes':'see notes'}`];
   L.push('','Documents (pitch deck, incorporation certificate, cap table, financials) are shared separately.','','REQUESTED','Investment Memorandum with observations and scope for funding, for the Investment Committee.');
   if(get(d,'bdd.dueOn'))L.push(`Please submit by ${fmtDate(get(d,'bdd.dueOn'))}.`);
   return L.join('\n');
@@ -416,24 +417,17 @@ function dupes(a){
 function stepBody(a,key){
   const e=equity(a);
   switch(key){
-    case 'validation':{const dp=dupes(a);
+    case 'screening':{const dp=dupes(a);
       return `${dp.length?`<div class="warn">Possible duplicate: ${dp.map(o=>esc(o.legal_name)+' ('+esc(o.app_no)+')').join(', ')} shares a name, CIN or founder phone number.</div>`:''}
-        <p class="hint" style="margin:0">Declared: SC/ST equity ${e.scst}%, ${e.ctrl?'control with an SC/ST founder':'control not with an SC/ST founder'}. Check against the cap table and certificates in the Application tab.</p>
-        <div>${fCheck(a,'validation.certVerified','Community certificates verified with the issuing authority')}
-        ${fCheck(a,'validation.equityVerified','SC/ST founders hold more than 50% of equity (checked against the cap table)')}
-        ${fCheck(a,'validation.controlVerified','Operational and management control is vested in SC/ST shareholders')}
-        ${fCheck(a,'validation.complete','Application and documents are complete')}
-        ${fCheck(a,'validation.dupChecked','Checked for duplicate applications')}</div>
-        <div class="grid">${fArea(a,'validation.notes','Notes')}</div>`;}
-    case 'pitch':{const {t,n}=pitchTotal(a);const st=get(D(a),'pitch.startupStage');
-      return `<div class="grid">${fText(a,'pitch.date','Pitch date',{type:'date'})}${fSel(a,'pitch.startupStage','Stage assessed by SME',STAGE_TYPES)}</div>
-        ${st==='idea'||st==='prototype'?'<div class="warn">Idea and prototype stage startups are not funded under this scheme. Refer the applicant to the MSME Dept or reject.</div>':''}
-        <div class="scores"><div class="card-h" style="margin:0">Evaluation parameters (score 1–5)</div>
-        ${PARAMS.map(([k,l])=>`<div class="score-row"><span class="lbl">${l}</span>
-          <select id="${fid('pitch.scores.'+k)}" data-path="pitch.scores.${k}" data-num="1" aria-label="${l} score">${['',1,2,3,4,5].map(v=>`<option value="${v}" ${String(get(D(a),'pitch.scores.'+k)||'')===String(v)?'selected':''}>${v===''?'—':v}</option>`).join('')}</select>
-          <input id="${fid('pitch.notes.'+k)}" data-path="pitch.notes.${k}" placeholder="Note" aria-label="${l} note" value="${esc(get(D(a),'pitch.notes.'+k)||'')}"></div>`).join('')}
-        <div class="total"><span>Total</span><b>${n?t+' / '+(n*5):'—'}</b></div></div>
-        <div class="grid">${fArea(a,'pitch.observations','SME observations')}</div>`;}
+        <p class="hint" style="margin:0">Declared: SC/ST equity ${e.scst}%, ${e.ctrl?'control with an SC/ST founder':'control not with an SC/ST founder'}. Check against the certificates and documents in the Application tab.</p>
+        <div>${fCheck(a,'screening.certVerified','Community certificates of all founders verified')}
+        ${fCheck(a,'screening.equityVerified','SC/ST founders hold more than 51% of equity')}
+        ${fCheck(a,'screening.controlVerified','Operational and management control is vested in SC/ST shareholders')}
+        ${fCheck(a,'screening.startupVerified','Meets the definition of a startup and the registration requirement')}
+        ${fCheck(a,'screening.dupChecked','Checked for duplicate applications')}</div>
+        <div class="grid">${fArea(a,'screening.notes','Internal notes (not shared with the applicant)')}</div>`;}
+    case 'detailed':return `<p class="hint" style="margin:0">${mailPending(a)?'The startup has been selected but has not been told yet. Use <b>Send email</b> above so they can complete the detailed application.':'The startup has been emailed and can now complete the detailed application by signing in with the same email.'}</p>`;
+    case 'detailed_review':return `<div class="grid">${fArea(a,'detailedReview.notes','Review notes')}</div>`;
     case 'bdd':return `<div class="grid">${fText(a,'bdd.partner','BDD partner')}${fText(a,'bdd.sharedOn','Shared with partner on',{type:'date'})}
         ${fText(a,'bdd.dueOn','IM due on',{type:'date'})}${fText(a,'bdd.imReceivedOn','IM received on',{type:'date'})}
         ${packetBox(a,'bdd','Referral packet for the BDD partner')}${fFile(a,'im','Investment Memorandum from BDD partner')}
@@ -455,11 +449,13 @@ function stepBody(a,key){
   return '';
 }
 function stepActions(a,key){
-  const d=D(a),v=d.validation||{},p=d.pitch||{},b=d.bdd||{},ic=d.ic||{},ps=d.psc||{},t=d.termSheet||{},dd=d.dd||{},ss=d.ssha||{},r=d.release||{};
-  const {n}=pitchTotal(a);const A=(act,label,cls,ok,hint='')=>({act,label,cls,ok:!!ok,hint});
+  const d=D(a),b=d.bdd||{},ic=d.ic||{},ps=d.psc||{},t=d.termSheet||{},dd=d.dd||{},ss=d.ssha||{},r=d.release||{};
+  const A=(act,label,cls,ok,hint='')=>({act,label,cls,ok:!!ok,hint});
   switch(key){
-    case 'validation':return [A('v_accept','Accept — send to SME pitch','btn-primary',v.certVerified&&v.equityVerified&&v.controlVerified&&v.complete&&v.dupChecked,'Tick all five checks to accept.'),A('v_reject','Reject','btn-danger',true)];
-    case 'pitch':return [A('p_bdd','Recommend for BDD','btn-primary',(p.startupStage==='early'||p.startupStage==='growth')&&n===4,'Needs all four scores and an early or growth stage startup.'),A('p_msme','Not a startup — refer to MSME Dept','btn',true),A('p_reject','Reject','btn-danger',true)];
+    case 'screening':{const v=d.screening||{};const all=v.certVerified&&v.equityVerified&&v.controlVerified&&v.startupVerified&&v.dupChecked;
+      return [A('sc_select','Select for the detailed application','btn-primary',all,'Tick all five checks to select.'),A('sc_reject','Reject','btn-danger',true)];}
+    case 'detailed':return [A('d_received','Detailed application received — move to review','btn',true)];
+    case 'detailed_review':return [A('dr_bdd','Approve — send to BDD','btn-primary',true),A('dr_reject','Reject','btn-danger',true)];
     case 'bdd':return [A('b_ic','Send IM to Investment Committee','btn-primary',!!b.imReceivedOn,'Enter the date the IM was received.')];
     case 'ic':return [A('ic_psc','Recommend to PSC','btn-primary',!!ic.meetingDate,'Enter the IC meeting date.'),A('ic_reject','Reject','btn-danger',true)];
     case 'psc':return [A('psc_ok','Approve startup','btn-primary',!!ps.meetingDate&&!!ps.approvedAmount,'Enter the PSC meeting date and sanctioned amount.'),A('psc_reject','Reject','btn-danger',true)];
@@ -471,8 +467,9 @@ function stepActions(a,key){
   return [];
 }
 const ASK={
-  v_reject:{title:'Reason for rejection',reasons:['Not SC/ST','SC/ST equity not more than 50%','Management control not with SC/ST shareholders','Community certificate not valid','Incomplete application','Duplicate application']},
-  p_reject:{title:'Reason for rejection',text:true},p_msme:{title:'Note for the MSME Dept referral (optional)',text:true,optional:true},
+  sc_select:{title:'Note to the applicant (optional, included in the selection email)',text:true,optional:true},
+  sc_reject:{title:'Note to the applicant (included in the rejection email)',text:true},
+  dr_reject:{title:'Reason for rejection',text:true},
   ic_reject:{title:'IC reason for rejection',text:true},psc_reject:{title:'PSC reason for rejection',text:true},
   ts_no:{title:'Reason the startup declined',text:true,optional:true},ssha_no:{title:'Reason the startup declined',text:true,optional:true},
   any_reject:{title:'Committee decision',body:true,text:true}
@@ -491,8 +488,9 @@ function stepSummary(a,key,state){
   if(state==='current')return 'In progress · '+days(r.stage_since)+'d';
   if(state!=='done')return '';
   switch(key){
-    case 'validation':return 'Eligible';
-    case 'pitch':{const {t,n}=pitchTotal(a);return (n?t+'/'+(n*5):'')+(g('pitch.startupStage')?' · '+stageLabel(g('pitch.startupStage')):'');}
+    case 'screening':return 'Selected '+fmtDate(a.screened_at);
+    case 'detailed':return 'Received';
+    case 'detailed_review':return 'Approved for BDD';
     case 'bdd':return g('bdd.imReceivedOn')?'IM received '+fmtDate(g('bdd.imReceivedOn')):'Done';
     case 'ic':return 'Recommended to PSC';
     case 'psc':return 'Approved '+inr(g('psc.approvedAmount'));
@@ -522,7 +520,16 @@ function workflowView(a){
   const anyReject=!closed&&cur>=IDX.bdd?`<div class="card"><div class="card-h">Committee rejection</div><p class="hint" style="margin:0 0 10px">The IC or PSC can reject an application at any stage.</p>
     ${ui.pending&&ui.pending.id===a.id&&ui.pending.step==='_any'?pendingBox(a,'_any'):'<button class="btn btn-danger btn-sm" data-act="any_reject">Record IC / PSC rejection</button>'}</div>`:'';
   const logHtml=logFor!==a.id?'<p class="hint">Loading…</p>':!log.length?'<p class="hint">No activity yet.</p>':`<div class="log">${log.map(x=>`<div class="log-item"><time>${fmtDate(x.at)}<br>${new Date(x.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</time><div>${esc(x.text)}<div class="who">${esc(x.actor_label==='Applicant'?'Applicant':(staffList[x.actor]||'StartupTN'))}</div></div></div>`).join('')}</div>`;
-  return `${banner}<div class="card"><div class="card-h">SOP workflow</div><div class="steps">${steps}</div></div>${anyReject}<div class="card"><div class="card-h">Activity</div>${logHtml}</div>`;
+  return `${banner}${mailCard(a)}<div class="card"><div class="card-h">SOP workflow</div><div class="steps">${steps}</div></div>${anyReject}<div class="card"><div class="card-h">Activity</div>${logHtml}</div>`;
+}
+function mailCard(a){
+  if(!a.screening_result)return '';
+  const m=lastMail(a);const pend=mailPending(a);const sel=a.screening_result==='selected';
+  const busy=ui.sending===a.id;
+  return `<div class="card"><div class="card-h">Email to the applicant</div>
+    <p style="margin:0 0 6px"><b>${sel?'Selected':'Rejected'}</b> on ${fmtDate(a.screened_at)}${a.screening_note?' · <span class="hint">Note: '+esc(a.screening_note)+'</span>':''}</p>
+    <p class="hint" style="margin:0 0 10px">${pend?'Not sent yet. The applicant sees the result on the application page only after the email is sent.':'Sent to '+esc(m.to_email)+' on '+fmtDate(m.sent_at)+'.'}</p>
+    <button class="btn ${pend?'btn-primary':''}" data-act="send_mail" ${busy?'disabled':''}>${busy?'Sending…':pend?'Send email':'Send again'}</button></div>`;
 }
 function renderDrawer(){
   const root=$('drawer-root');const a=ui.openId&&byId(ui.openId);
@@ -546,14 +553,34 @@ async function closeAs(a,status,reason,text,dataPatch){
   const ok=await saveReview(a,{status,closed_reason:reason||null,closed_at_step:R(a).stage,closed_at:nowISO()},dataPatch);
   if(ok){addLog(a,text);toast(OUTCOMES[status].label);renderAll();}
 }
+async function screenRpc(a,decision,note){
+  const c=D(a).screening||{};
+  const checks={certVerified:!!c.certVerified,equityVerified:!!c.equityVerified,controlVerified:!!c.controlVerified,startupVerified:!!c.startupVerified,dupChecked:!!c.dupChecked,notes:c.notes||''};
+  const {error}=await sb.rpc('screen_application',{p_id:a.id,p_decision:decision,p_note:note||null,p_checks:checks});
+  if(error){toast(/note/i.test(error.message)?'Enter a note for the applicant.':'Could not record the decision. Reload and try again.');return;}
+  await reloadOne(a.id);if(logFor===a.id)loadLog(a.id,true);
+  toast(decision==='selected'?'Selected. Send the email to tell the applicant.':'Rejected. Send the email to tell the applicant.');renderAll();
+}
+async function sendMail(a){
+  ui.sending=a.id;renderAll();
+  let msg='';
+  try{
+    const {data,error}=await sb.functions.invoke('notify-applicant',{body:{application_id:a.id,kind:'screening'}});
+    if(error){try{const j=await error.context.json();msg=j&&j.error||'';}catch(_){}}
+    else if(!data||!data.ok)msg=(data&&data.error)||'';
+    if(error||!data||!data.ok){ui.sending=null;toast(msg||'Could not send the email. Check the email settings and try again.');renderAll();return;}
+    await reloadOne(a.id);addLog(a,'Screening email sent to '+data.to);toast('Email sent to '+data.to);
+  }catch(_){toast('Could not send the email. Check your connection and try again.');}
+  ui.sending=null;renderAll();
+}
 async function runAct(a,act,reason,body){
   const at=nowISO(),by=user.id;const d=D(a);
   switch(act){
-    case 'v_accept':return moveTo(a,'pitch','Eligibility verified — sent to SME pitch',{validation:{outcome:'accepted',at,by}});
-    case 'v_reject':return closeAs(a,'rejected',reason,'Rejected at validation: '+reason,{validation:{outcome:'rejected',at,by}});
-    case 'p_bdd':{const {t}=pitchTotal(a);return moveTo(a,'bdd',`SME pitch scored ${t}/20 — recommended for BDD`,{pitch:{outcome:'bdd',at,by}});}
-    case 'p_msme':return closeAs(a,'msme',reason||'Not a startup','Referred to MSME Dept'+(reason?': '+reason:''),{pitch:{outcome:'msme',at,by}});
-    case 'p_reject':return closeAs(a,'rejected',reason,'Rejected after SME pitch: '+reason,{pitch:{outcome:'rejected',at,by}});
+    case 'sc_select':return screenRpc(a,'selected',reason);
+    case 'sc_reject':return screenRpc(a,'rejected',reason);
+    case 'd_received':return moveTo(a,'detailed_review','Detailed application received');
+    case 'dr_bdd':return moveTo(a,'bdd','Detailed application approved — sent to BDD');
+    case 'dr_reject':return closeAs(a,'rejected',reason,'Rejected after detailed review: '+reason);
     case 'b_ic':return moveTo(a,'ic','IM sent to the Investment Committee');
     case 'ic_psc':return moveTo(a,'psc','IC recommended to PSC',{ic:{decision:'psc',at,by}});
     case 'ic_reject':return closeAs(a,'rejected','IC: '+reason,'Rejected by IC: '+reason,{ic:{decision:'rejected',at,by}});
@@ -606,6 +633,7 @@ document.addEventListener('click',async e=>{
     case 'refresh':await loadAll();toast('Refreshed');return;
     case 'close':closeDrawer();return;
     case 'copy':if(a)copyPacket(a,b.dataset.kind);return;
+    case 'send_mail':if(a)sendMail(a);return;
     case 'cancel':ui.pending=null;renderAll();return;
     case 'reopen-toggle':ui.reopenOpen=!ui.reopenOpen;renderAll();return;
     case 'reopen':{if(!a)return;const stg=$('reopen-step').value;ui.reopenOpen=false;await moveTo(a,stg,'Reopened at '+STEPS[IDX[stg]].title);return;}

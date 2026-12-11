@@ -41,7 +41,7 @@
 .meter{display:flex;flex-direction:column;gap:8px}
 .bar{position:relative;height:12px;border-radius:6px;background:var(--surface-2);overflow:hidden}
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--mc)}
-.bar .mark{position:absolute;top:-3px;bottom:-3px;left:50%;width:2px;background:var(--fg);opacity:.55}
+.bar .mark{position:absolute;top:-3px;bottom:-3px;left:51%;width:2px;background:var(--fg);opacity:.55}
 .meter-row{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;flex-wrap:wrap}
 .meter-row b{font-family:var(--font-mono)}
 .status-ok{color:var(--ok);font-weight:600}
@@ -87,32 +87,21 @@ const CFG = window.SCST_CONFIG || {};
 const BUCKET = CFG.bucket || 'application-docs';
 const MAX_MB = 10;
 const ACCEPT = 'application/pdf,image/jpeg,image/png';
-const DISTRICTS = ['Ariyalur','Chengalpattu','Chennai','Coimbatore','Cuddalore','Dharmapuri','Dindigul','Erode','Kallakurichi','Kancheepuram','Kanniyakumari','Karur','Krishnagiri','Madurai','Mayiladuthurai','Nagapattinam','Namakkal','Nilgiris','Perambalur','Pudukkottai','Ramanathapuram','Ranipet','Salem','Sivaganga','Tenkasi','Thanjavur','Theni','Thoothukudi','Tiruchirappalli','Tirunelveli','Tirupathur','Tiruppur','Tiruvallur','Tiruvannamalai','Tiruvarur','Vellore','Viluppuram','Virudhunagar'];
+const DISTRICTS = ['Ariyalur','Chengalpattu','Chennai','Coimbatore','Cuddalore','Dharmapuri','Dindigul','Erode','Kallakurichi','Kancheepuram','Kanniyakumari','Karur','Krishnagiri','Madurai','Mayiladuthurai','Nagapattinam','Namakkal','Nilgiris','Perambalur','Pudukkottai','Ramanathapuram','Ranipet','Salem','Sivaganga','Tenkasi','Thanjavur','Theni','Thoothukudi','Tiruchirappalli','Tirunelveli','Tirupathur','Tiruppur','Tiruvallur','Tiruvannamalai','Tiruvarur','Vellore','Viluppuram','Virudhunagar','Others'];
 const ENTITY = ['Private Limited Company','Limited Liability Partnership (LLP)','Registered Partnership Firm','Proprietorship','Other'];
-const STAGES = [['idea','Idea stage'],['prototype','Prototype'],['early','Early stage (product in market)'],['growth','Growth stage (scaling revenue)']];
-const FYS = ['2023-24','2024-25','2025-26'];
-const INSTRUMENTS = ['Grant','Equity','Debt','Convertible note','Other'];
 const DOCS = [
-  {kind:'pitch_deck', label:'Pitch deck', req:true},
-  {kind:'incorporation', label:'Certificate of incorporation or business registration', req:true, hint:'For a proprietorship, a registration such as Udyam, GST or shop establishment.'},
-  {kind:'cap_table', label:'Shareholding pattern / cap table', req:true, hint:'Shows each shareholder and their percentage.'},
-  {kind:'financials', label:'Financial statements (last 2–3 years)', req:true, multi:true},
-  {kind:'quotation', label:'Quotations for capital expenditure', multi:true},
-  {kind:'loi', label:'Letters of intent, purchase orders or testimonials', multi:true},
-  {kind:'other', label:'Other supporting documents (patents, certifications)', multi:true}
+  {kind:'pitch_deck', label:'Pitch deck (PDF)', req:true, hint:'A short presentation about your startup.'},
+  {kind:'incorporation', label:'Company incorporation certificate / Udyam registration', req:true, hint:'For a proprietorship, the Udyam registration certificate (or another business registration such as GST or shop establishment).'}
 ];
 const SECTIONS = [
-  {id:'startup', title:'Startup details', intro:'Details of the registered entity applying for the fund.'},
-  {id:'founders', title:'Founders & eligibility', intro:'SC/ST founders must together hold more than 50% of the company\'s equity, and operational and management control must rest with SC/ST shareholders.'},
-  {id:'business', title:'Business', intro:'Explain the problem, your solution and how the business makes money.'},
-  {id:'financials', title:'Financials', intro:'Revenue to date and any money raised so far. Enter amounts in rupees.'},
-  {id:'team', title:'Team', intro:'The people working on the startup today.'},
-  {id:'ask', title:'Funding ask', intro:'How much you are requesting and how you will use it.'},
+  {id:'startup', title:'Applicant & startup', intro:'Details of the applicant and of the registered entity applying for the fund.'},
+  {id:'founders', title:'Founders & eligibility', intro:'SC/ST founders must together hold more than 51% of the company\'s equity, and operational and management control must rest with SC/ST shareholders. Add every founder and shareholder with their community certificate.'},
+  {id:'ask', title:'Funding requirement', intro:'How much funding you are asking for. You will give the full plan later, if you are selected.'},
   {id:'documents', title:'Documents', intro:'PDF, JPG or PNG files, up to '+MAX_MB+' MB each.'},
   {id:'submit', title:'Review & submit', intro:'Check the list below. You can submit once every item is complete. After submitting you cannot edit the application.'}
 ];
 
-let sb=null, user=null, app=null, founders=[], docs=[], sec=0;
+let sb=null, user=null, app=null, founders=[], docs=[], notices=[], sec=0;
 let authStep='email', authEmail='', authBusy=false, authMsg='';
 let saving=0, saveErr=false, lastSaved=null, submitErr='', submitting=false;
 
@@ -168,29 +157,28 @@ function equity(){
 }
 function missing(){
   const m=[];const add=(s,t)=>m.push({s,t});
+  if(blank(app.applicant_name))add(0,'Name of the applicant');
+  if(blank(app.mobile))add(0,'Mobile number');
   if(blank(app.legal_name))add(0,'Startup legal name');
   if(blank(app.entity_type))add(0,'Entity type');
   if(!app.incorporation_date)add(0,'Date of incorporation');
   if(blank(app.address))add(0,'Registered address');
   if(blank(app.district))add(0,'District');
-  if(blank(app.sector))add(0,'Sector');
-  if(!app.stage)add(0,'Stage of the startup');
   if(!founders.length)add(1,'At least one founder');
   if(founders.some(f=>blank(f.full_name)||!f.community||f.equity_pct==null||f.equity_pct===''))add(1,'Name, community and shareholding for every founder');
   const e=equity();
   if(e.total>100)add(1,'Founder shareholding adds up to more than 100%');
-  if(e.scst<=50)add(1,'SC/ST founders must together hold more than 50% of equity (now '+e.scst+'%)');
+  if(e.scst<=51)add(1,'SC/ST founders must together hold more than 51% of equity (now '+e.scst+'%)');
   if(e.ctrl===0)add(1,'At least one SC/ST founder holding operational and management control');
   if(founders.some(f=>!f.cert_path))add(1,'Community certificate for every founder');
   if(blank(app.control_details))add(1,'How operational and management control is held');
   if(!app.declare_control)add(1,'Declaration on equity and control');
-  ['problem','solution','business_model','revenue_model'].forEach((k,i)=>{if(blank(app[k]))add(2,['Problem','Solution','Business model','Revenue model'][i]);});
-  if(!(Number(app.ask_amount)>0))add(5,'Funding amount requested');
-  DOCS.filter(d=>d.req).forEach(d=>{if(!docs.some(x=>x.kind===d.kind))add(6,d.label);});
-  if(!(app.declare_accurate&&app.declare_no_duplicate&&app.consent_processing&&app.consent_sharing))add(7,'All declarations and consents');
+  if(!(Number(app.ask_amount)>0))add(2,'Funding amount requested');
+  DOCS.filter(d=>d.req).forEach(d=>{if(!docs.some(x=>x.kind===d.kind))add(3,d.label);});
+  if(!(app.declare_accurate&&app.declare_no_duplicate&&app.consent_processing&&app.consent_sharing))add(4,'All declarations and consents');
   return m;
 }
-function sectionDone(i){return i<7&&!missing().some(x=>x.s===i);}
+function sectionDone(i){return i<4&&!missing().some(x=>x.s===i);}
 
 /* ---------- field builders ---------- */
 function F(field,label,o={}){
@@ -216,28 +204,23 @@ function fileBox(label,items,uploadAttrs,o={}){
 /* ---------- sections ---------- */
 function sStartup(){
   return `<div class="card grid">
-    ${F('legal_name','Registered name of the startup',{req:true,wide:true})}
-    ${F('brand_name','Brand or trade name')}
-    ${F('entity_type','Entity type',{req:true,type:'select',opts:ENTITY})}
-    ${F('cin','CIN / LLPIN',{hint:'As on the certificate of incorporation, if you have one'})}
+    ${F('applicant_name','Name of the applicant',{req:true})}
+    ${F('mobile','Mobile number',{req:true,type:'tel',max:15})}
+    ${F('legal_name','Name of the startup (legal entity name, as per registration)',{req:true,wide:true})}
+    ${F('entity_type','Type of entity',{req:true,type:'select',opts:ENTITY,hint:'To receive the fund the startup must be a Private Limited Company, an LLP or a registered Partnership firm. A proprietorship can also apply; if selected, it must be ready to convert.'})}
+    ${F('cin','Incorporation / registration number',{hint:'CIN, LLPIN or registration number; Udyam number for a proprietorship'})}
     ${F('incorporation_date','Date of incorporation',{req:true,type:'date'})}
-    ${F('address','Registered address',{req:true,type:'area'})}
-    ${F('district','District',{req:true,type:'select',opts:DISTRICTS})}
+    ${F('address','Registered address of the startup',{req:true,type:'area'})}
+    ${F('district','Registered district of the startup',{req:true,type:'select',opts:DISTRICTS})}
     ${F('pincode','PIN code',{max:6})}
-    ${F('dpiit_no','DPIIT recognition number',{hint:'If recognised'})}
-    ${F('startuptn_id','StartupTN registration ID',{hint:'If registered'})}
-    ${F('gstin','GSTIN',{hint:'If registered'})}
-    ${F('website','Website',{type:'url',ph:'https://'})}
-    ${F('sector','Sector',{req:true,ph:'e.g. AgriTech, HealthTech, Manufacturing'})}
-    ${F('stage','Stage of the startup',{req:true,type:'select',opts:STAGES})}
   </div>`;
 }
 function meter(){
-  const e=equity();const okE=e.scst>50,okT=e.total<=100,okC=e.ctrl>0;
+  const e=equity();const okE=e.scst>51,okT=e.total<=100,okC=e.ctrl>0;
   return `<div class="card meter" id="meter">
     <div class="meter-row"><span>SC/ST founders' combined equity</span><b>${e.scst}%</b></div>
-    <div class="bar" role="img" aria-label="SC/ST equity ${e.scst} percent; the rule requires more than 50 percent"><i style="width:${Math.min(100,e.scst)}%;--mc:${okE?'var(--ok)':'var(--danger)'}"></i><span class="mark"></span></div>
-    <div class="meter-row"><span class="${okE?'status-ok':'status-bad'}">${okE?'Meets the more-than-50% equity rule':'Needs more than 50% (the line marks 50%)'}</span><span class="hint">All founders listed: <b class="mono">${e.total}%</b>${okT?'':' <span class="status-bad">over 100%</span>'}</span></div>
+    <div class="bar" role="img" aria-label="SC/ST equity ${e.scst} percent; the rule requires more than 51 percent"><i style="width:${Math.min(100,e.scst)}%;--mc:${okE?'var(--ok)':'var(--danger)'}"></i><span class="mark"></span></div>
+    <div class="meter-row"><span class="${okE?'status-ok':'status-bad'}">${okE?'Meets the more-than-51% equity rule':'Needs more than 51% (the line marks 51%)'}</span><span class="hint">All founders listed: <b class="mono">${e.total}%</b>${okT?'':' <span class="status-bad">over 100%</span>'}</span></div>
     <div class="meter-row"><span class="${okC?'status-ok':'status-bad'}">${okC?'An SC/ST founder holds management control':'Mark the SC/ST founder(s) who hold operational and management control'}</span></div>
   </div>`;
 }
@@ -264,48 +247,11 @@ function sFounders(){
     <div><button type="button" class="btn" data-addf="1">Add another founder</button></div>
     <div class="card grid">
       ${F('control_details','How is operational and management control held?',{req:true,type:'area',ph:'For example: the Managing Director and a majority of the board are SC/ST shareholders; key decisions are taken by them.'})}
-      <div class="wide">${C('declare_control','I declare that SC/ST founders together hold more than 50% of the equity of the company and that operational and management control is vested in SC/ST shareholders.')}</div>
+      <div class="wide">${C('declare_control','I declare that SC/ST founders together hold more than 51% of the equity of the company and that operational and management control is vested in SC/ST shareholders.')}</div>
     </div>`;
 }
-function sBusiness(){
-  return `<div class="card grid">
-    ${F('problem','Problem you are solving',{req:true,type:'area'})}
-    ${F('solution','Your solution and product',{req:true,type:'area'})}
-    ${F('business_model','Business model',{req:true,type:'area',ph:'Who pays, for what, and through which channels'})}
-    ${F('revenue_model','Revenue model',{req:true,type:'area',ph:'Pricing, unit economics, recurring or one-time'})}
-    ${F('target_customers','Target customers',{type:'area'})}
-    ${F('competitors','Competitors and alternatives',{type:'area'})}
-    ${F('usp','What makes you different',{type:'area'})}
-    ${F('scalability','Market size and how the business can scale',{type:'area'})}
-    ${F('traction','Traction so far',{type:'area',ph:'Customers, pilots, orders, letters of intent'})}
-  </div>`;
-}
-function rep(field,cols,blankRow,addLabel){
-  const rows=app[field]||[];const tmpl=cols.map(c=>c.w||'1fr').join(' ')+' 34px';
-  return `<div class="rep"><div class="rep-head" style="grid-template-columns:${tmpl}">${cols.map(c=>`<span>${c.label}</span>`).join('')}<span></span></div>
-    ${rows.map((r,i)=>`<div class="rep-row" style="grid-template-columns:${tmpl}">${cols.map(c=>c.opts?
-      `<select id="r-${field}-${i}-${c.k}" data-r="${field}" data-i="${i}" data-k="${c.k}" aria-label="${c.label}"><option value="">Select</option>${c.opts.map(o=>`<option ${r[c.k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`:
-      `<input id="r-${field}-${i}-${c.k}" data-r="${field}" data-i="${i}" data-k="${c.k}" aria-label="${c.label}" ${c.num?'type="number" min="0" inputmode="numeric" data-num="1" class="mono"':''} value="${esc(r[c.k]==null?'':r[c.k])}" ${c.ph?`placeholder="${esc(c.ph)}"`:''}>`).join('')}
-      <button type="button" class="x" data-rmr="${field}" data-i="${i}" aria-label="Remove row">✕</button></div>`).join('')}
-    <div><button type="button" class="btn btn-sm" data-addr="${field}" data-blank='${esc(JSON.stringify(blankRow))}'>${addLabel}</button></div></div>`;
-}
-function sFinancials(){
-  const hist=FYS.map(fy=>{const r=(app.revenue_history||[]).find(x=>x.fy===fy)||{};return `<label class="f"><span>Revenue FY ${fy} (₹)</span><input type="number" min="0" inputmode="numeric" class="mono" id="rev-${fy}" data-rev="${fy}" value="${r.revenue==null?'':esc(r.revenue)}"></label>`;}).join('');
-  return `<div class="card grid grid-3">${hist}</div>
-    <div class="card grid">${F('monthly_revenue','Current monthly revenue (₹)',{type:'number'})}</div>
-    <div class="card"><h3 style="font-size:15px;margin-bottom:10px">Funds raised so far</h3>
-      ${rep('funds_raised',[{k:'source',label:'Source',w:'2fr',ph:'Investor, scheme or lender'},{k:'instrument',label:'Type',opts:INSTRUMENTS},{k:'amount',label:'Amount (₹)',num:1},{k:'year',label:'Year',w:'90px',ph:'2025'}],{source:'',instrument:'',amount:null,year:''},'Add funding')}</div>
-    <div class="card grid">${F('existing_loans','Existing loans and repayment obligations',{type:'area'})}</div>`;
-}
-function sTeam(){return `<div class="card grid">${F('fulltime_employees','Full-time employees',{type:'number'})}${F('key_team','Key team members and roles',{type:'area'})}</div>`;}
 function sAsk(){
-  const u=(app.utilisation||[]).reduce((a,r)=>a+(Number(r.amount)||0),0);const ask=Number(app.ask_amount)||0;
-  return `<div class="card grid">${F('ask_amount','Funding requested (₹)',{req:true,type:'number'})}</div>
-    <div class="card"><h3 style="font-size:15px;margin-bottom:10px">How you will use the funds</h3>
-      ${rep('utilisation',[{k:'head',label:'Use',w:'2fr',ph:'e.g. Machinery, hiring, marketing, working capital'},{k:'amount',label:'Amount (₹)',num:1}],{head:'',amount:null},'Add a line')}
-      <div class="sum-line" id="util-sum" style="margin-top:10px"><span>Total planned</span><b>${inr(u)}${ask&&u!==ask?` <span class="hint">(request is ${inr(ask)})</span>`:''}</b></div></div>
-    <div class="card"><h3 style="font-size:15px;margin-bottom:10px">Milestones for the next 12–18 months</h3>
-      ${rep('milestones',[{k:'milestone',label:'Milestone',w:'3fr'},{k:'month',label:'Target month',ph:'e.g. Jun 2027'}],{milestone:'',month:''},'Add a milestone')}</div>`;
+  return `<div class="card grid">${F('ask_amount','What is the funding requirement? (₹)',{req:true,type:'number',hint:'The amount in rupees, for example 2500000 for ₹25 lakh'})}</div>`;
 }
 function sDocs(){
   return `<div class="card grid">${DOCS.map(d=>fileBox(d.label,docs.filter(x=>x.kind===d.kind),`data-doc="${d.kind}"`,{req:d.req,multi:d.multi,hint:d.hint,del:x=>`data-rmdoc="${x.id}"`})).join('')}
@@ -313,7 +259,7 @@ function sDocs(){
 }
 function sSubmit(){
   const m=missing();
-  const items=[0,1,2,5,6].map(i=>{const ms=m.filter(x=>x.s===i);
+  const items=[0,1,2,3].map(i=>{const ms=m.filter(x=>x.s===i);
     return ms.length?ms.map(x=>`<li class="no"><span class="ic">!</span><span>${esc(x.t)} · <button type="button" class="linklike" data-go="${i}">${SECTIONS[i].title}</button></span></li>`).join(''):`<li class="ok"><span class="ic">✓</span><span>${SECTIONS[i].title}</span></li>`;}).join('');
   return `<div class="card"><ul class="checklist" id="checklist">${items}</ul></div>
     <div class="card">
@@ -326,14 +272,13 @@ function sSubmit(){
     <div><button type="button" class="btn btn-primary" id="submit-btn" data-submit="1" ${m.length||submitting?'disabled':''}>${submitting?'Submitting…':'Submit application'}</button>
       ${m.length?`<span class="hint" style="margin-left:10px">${m.length} item${m.length>1?'s':''} left to complete</span>`:''}</div>`;
 }
-const BODY=[sStartup,sFounders,sBusiness,sFinancials,sTeam,sAsk,sDocs,sSubmit];
+const BODY=[sStartup,sFounders,sAsk,sDocs,sSubmit];
 
 /* ---------- live bits that change while typing ---------- */
 function refreshLive(){
   const me=$('meter');if(me&&sec===1){me.outerHTML=meter();}
   document.querySelectorAll('.nav button').forEach((b,i)=>b.classList.toggle('done',sectionDone(i)));
-  if(sec===5){const s=$('util-sum');if(s){const u=(app.utilisation||[]).reduce((a,r)=>a+(Number(r.amount)||0),0);const ask=Number(app.ask_amount)||0;s.querySelector('b').innerHTML=`${inr(u)}${ask&&u!==ask?` <span class="hint">(request is ${inr(ask)})</span>`:''}`;}}
-  if(sec===7)requestBody();
+  if(sec===4)requestBody();
 }
 // Redraws wait for the mouse to be released so a click on a button is never lost.
 let pointerDown=false,bodyWaiting=false;
@@ -369,9 +314,9 @@ function renderBody(){
 function authView(){
   return `<div class="intro"><div class="card" style="display:flex;flex-direction:column;gap:12px">
       <h2 style="font-size:20px">Who can apply</h2>
-      <p style="margin:0;color:var(--muted)">Startups (private limited companies, partnership firms, LLPs and proprietorships) registered in Tamil Nadu in which SC/ST founders together hold more than 50% of the equity, with operational and management control vested in SC/ST shareholders.</p>
+      <p style="margin:0;color:var(--muted)">Startups (private limited companies, partnership firms, LLPs and proprietorships) in Tamil Nadu in which SC/ST founders together hold more than 51% of the equity, with operational and management control vested in SC/ST shareholders.</p>
       <h3 style="font-size:15px;margin-top:6px">Keep these ready</h3>
-      <ul><li>Community certificate for all founders</li><li>Certificate of incorporation or business registration</li><li>Shareholding pattern or cap table</li><li>Pitch deck</li><li>Financial statements</li></ul>
+      <ul><li>Community certificate for all founders</li><li>Company incorporation certificate or Udyam registration</li><li>Pitch deck (PDF)</li></ul>
       <p class="hint" style="margin:0">You can save and come back. Sign in with the same email to continue.${CFG.helpEmail?' Questions: <span class="mono">'+esc(CFG.helpEmail)+'</span>':''}</p>
     </div>
     <form class="card auth-form" id="auth-form" style="display:flex;flex-direction:column;gap:14px" novalidate>
@@ -388,12 +333,25 @@ function authView(){
 }
 function doneView(){
   const e=equity();
-  return `<div class="card done-card">
-    <span class="pill" style="--pc:var(--ok)">Submitted</span>
-    <h2 style="font-size:22px">Your application has been received</h2>
-    <div><div class="hint">Application number</div><div class="no">${esc(app.app_no)}</div></div>
-    <p style="margin:0;color:var(--muted)">Submitted on ${fmtDate(app.submitted_at)}. StartupTN will review your eligibility and contact you at <b>${esc(user.email)}</b> about the next step. Quote your application number in any correspondence.</p>
+  // The applicant sees the screening result only after StartupTN has emailed it.
+  const told=app.screening_result&&app.screened_at&&notices.some(n=>n.kind==='screening'&&n.sent_at>=app.screened_at);
+  let head,body;
+  if(told&&app.screening_result==='selected'){
+    head=`<span class="pill" style="--pc:var(--ok)">Selected</span><h2 style="font-size:22px">You have been selected for the next stage</h2>`;
+    body=`<p style="margin:0;color:var(--muted)">Thank you for applying. StartupTN will now collect your detailed application. Sign in here with <b>${esc(user.email)}</b> to continue; the detailed form will open on this page.</p>${app.screening_note?`<div class="card" style="background:var(--navy-l,#EEF2FA)"><b>Note from StartupTN</b><p style="margin:6px 0 0">${esc(app.screening_note)}</p></div>`:''}`;
+  }else if(told){
+    head=`<span class="pill" style="--pc:var(--danger)">Not selected</span><h2 style="font-size:22px">Your application was not selected</h2>`;
+    body=`<div class="card" style="background:var(--navy-l,#EEF2FA)"><b>Note from StartupTN</b><p style="margin:6px 0 0">${esc(app.screening_note||'')}</p></div>
+      <p style="margin:0;color:var(--muted)">You are welcome to apply again in a later financial year. Sign in with the same email then to start a new application.</p>`;
+  }else{
+    head=`<span class="pill" style="--pc:var(--ok)">Submitted</span><h2 style="font-size:22px">Your application has been received</h2>`;
+    body=`<p style="margin:0;color:var(--muted)">Submitted on ${fmtDate(app.submitted_at)}. The StartupTN fund team will check your application against the eligibility criteria and email you at <b>${esc(user.email)}</b> with the outcome. Quote your application number in any correspondence.</p>`;
+  }
+  return `<div class="card done-card">${head}
+    <div><div class="hint">Application number · Financial year ${esc(app.fy)}</div><div class="no">${esc(app.app_no)}</div></div>
+    ${body}
     <dl class="kv">
+      <dt>Applicant</dt><dd>${esc(app.applicant_name)}</dd>
       <dt>Startup</dt><dd>${esc(app.legal_name)}</dd>
       <dt>District</dt><dd>${esc(app.district)}</dd>
       <dt>Funding requested</dt><dd>${inr(app.ask_amount)}</dd>
@@ -404,9 +362,16 @@ function doneView(){
 }
 
 /* ---------- data ---------- */
+function currentFY(){
+  const d=new Date(Date.now()+19800000);const y=d.getUTCFullYear(),m=d.getUTCMonth()+1;
+  const s=m>=4?y:y-1;return s+'-'+String((s+1)%100).padStart(2,'0');
+}
 async function loadApp(){
-  let {data,error}=await sb.from('applications').select('*').eq('applicant_id',user.id).maybeSingle();
-  if(error){toast('Could not load your application. Reload the page to try again.');return;}
+  const res=await sb.from('applications').select('*').eq('applicant_id',user.id).order('created_at',{ascending:false});
+  if(res.error){toast('Could not load your application. Reload the page to try again.');return;}
+  const rows=res.data||[];const fy=currentFY();
+  // This financial year's application; otherwise an earlier one that is still in progress; otherwise start a new one.
+  let data=rows.find(r=>r.fy===fy)||rows.find(r=>r.status==='draft'||r.screening_result!=='rejected');
   if(!data){
     const ins=await sb.from('applications').insert({applicant_email:user.email}).select().single();
     if(ins.error){toast('Could not start an application. Reload the page to try again.');return;}
@@ -418,6 +383,8 @@ async function loadApp(){
     sb.from('documents').select('*').eq('application_id',app.id).order('uploaded_at')
   ]);
   founders=fr.data||[];docs=dr.data||[];
+  notices=[];
+  if(app.status==='submitted'){const nr=await sb.from('notifications').select('kind,sent_at').eq('application_id',app.id).order('sent_at',{ascending:false});notices=nr.data||[];}
   if(app.status==='draft'&&!founders.length)await addFounder(false);
   render();
 }
@@ -519,8 +486,6 @@ document.addEventListener('click',async e=>{
   if(t.dataset.rmdoc){removeDoc(t.dataset.rmdoc);return;}
   if(t.dataset.rmcert){removeCert(t.dataset.rmcert);return;}
   if(t.dataset.view){viewFile(t.dataset.view);return;}
-  if(t.dataset.addr){const f=t.dataset.addr;app[f]=(app[f]||[]).concat([JSON.parse(t.dataset.blank)]);queueApp(f,app[f]);renderBody();return;}
-  if(t.dataset.rmr){const f=t.dataset.rmr;app[f]=(app[f]||[]).filter((_,i)=>i!==Number(t.dataset.i));queueApp(f,app[f]);renderBody();return;}
   if(t.dataset.submit){submit();return;}
 });
 function onEdit(e){
@@ -533,14 +498,6 @@ function onEdit(e){
     queueFounder(el.dataset.fo,el.dataset.k,v===''?null:v);
     if(el.dataset.k==='community'&&e.type==='change'){requestBody();}
     return;
-  }
-  if(el.dataset.r){
-    if(e.type==='input'&&el.tagName==='SELECT')return;
-    const f=el.dataset.r,i=Number(el.dataset.i);const rows=(app[f]||[]).map(r=>Object.assign({},r));rows[i][el.dataset.k]=v;queueApp(f,rows);return;
-  }
-  if(el.dataset.rev){
-    const rows=FYS.map(fy=>{const r=(app.revenue_history||[]).find(x=>x.fy===fy)||{fy,revenue:null};return Object.assign({},r);});
-    rows.find(r=>r.fy===el.dataset.rev).revenue=num(el.value);queueApp('revenue_history',rows);return;
   }
 }
 document.addEventListener('input',onEdit);
@@ -564,8 +521,10 @@ function normName(n){return String(n||'').toLowerCase().replace(/\b(mr|mrs|ms|dr
 function sameName(a,b){const x=normName(a),y=normName(b);if(!x||!y)return true;if(x===y)return true;const xs=x.split(' '),ys=y.split(' ');const [sm,lg]=xs.length<=ys.length?[xs,ys]:[ys,xs];return sm.every(w=>lg.includes(w)||lg.some(l=>l[0]===w&&w.length===1));}
 function cleanText(v,max){if(typeof v!=='string')return null;v=v.replace(/\s+/g,' ').trim();return v?v.slice(0,max||2000):null;}
 function cleanNum(v){return typeof v==='number'&&isFinite(v)&&v>=0?Math.round(v):null;}
+const FORM_FIELDS=new Set(['applicant_name','mobile','legal_name','entity_type','cin','incorporation_date','address','district','pincode','ask_amount']);
 function fillApp(field,value,note){
   if(value==null||value==='')return;
+  if(!FORM_FIELDS.has(field))return;
   if(blank(app[field])){queueApp(field,value);autoKeys.add('a:'+field);note.filled.push(FIELD_LABEL[field]||field);}
   else if(String(app[field]).trim()!==String(value).trim()&&['legal_name','cin','incorporation_date'].includes(field)){
     note.warn.push((FIELD_LABEL[field]||field)+': the form says "'+app[field]+'" but the document says "'+value+'". Check which is right.');}
@@ -580,12 +539,7 @@ function applyReading(kind,f,ctx,note){
     fillApp('district',DISTRICTS.includes(f.district)?f.district:null,note);
     fillApp('pincode',/^\d{6}$/.test(f.pincode||'')?f.pincode:null,note);
   }else if(kind==='pitch_deck'){
-    fillApp('brand_name',cleanText(f.brand_name,120),note);
-    fillApp('website',/^https?:\/\/\S+$/i.test(f.website||'')?f.website.slice(0,200):null,note);
-    fillApp('sector',cleanText(f.sector,100),note);
-    fillApp('stage',STAGES.some(x=>x[0]===f.stage)?f.stage:null,note);
-    ['problem','solution','business_model','revenue_model','target_customers','competitors','usp','scalability','traction','key_team'].forEach(k=>fillApp(k,cleanText(f[k],1500),note));
-    ['fulltime_employees','ask_amount','monthly_revenue'].forEach(k=>fillApp(k,cleanNum(f[k]),note));
+    fillApp('ask_amount',cleanNum(f.ask_amount),note);
   }else if(kind==='cap_table'){
     return applyCapTable(f,note);
   }else if(kind==='community_cert'){
@@ -652,7 +606,7 @@ function boot(){
     sb.auth.onAuthStateChange((evt,session)=>{
       const u=session&&session.user||null;
       if((u&&u.id)===(user&&user.id))return;
-      user=u;app=null;founders=[];docs=[];sec=0;authStep='email';autoKeys=new Set();autoNotes=[];reading=0;
+      user=u;app=null;founders=[];docs=[];notices=[];sec=0;authStep='email';autoKeys=new Set();autoNotes=[];reading=0;
       render();if(user)loadApp();
     });
   }

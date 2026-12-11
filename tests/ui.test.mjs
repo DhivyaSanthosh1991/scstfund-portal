@@ -9,7 +9,7 @@ const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
 // ---- tiny in-memory Supabase mock ----
 function makeMock(tables, opts) {
   let n = 0; const uid = () => 'id' + (++n);
-  const embeds = { founders: 'application_id', documents: 'application_id', reviews: 'application_id' };
+  const embeds = { founders: 'application_id', documents: 'application_id', reviews: 'application_id', notifications: 'application_id' };
   function builder(table) {
     const st = { op: 'select', filters: [], patch: null, sel: '*', single: false, maybe: false, ret: false };
     const exec = () => {
@@ -87,30 +87,37 @@ function setVal(w, el, v, ev = 'input') {
 const click = (w, el) => { el.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); };
 
 // ================= APPLY PAGE =================
-console.log('Application form');
+const FY = (() => { const d = new Date(Date.now() + 19800000); const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1; const s = m >= 4 ? y : y - 1; return s + '-' + String((s + 1) % 100).padStart(2, '0'); })();
+const APP_DEFAULTS = { status: 'draft', fy: FY, revenue_history: [], funds_raised: [], utilisation: [], milestones: [] };
+console.log('Initial application form');
 {
-  const tables = { applications: [], founders: [], documents: [] };
+  const tables = { applications: [], founders: [], documents: [], notifications: [] };
   const mock = makeMock(tables, {
     user: { id: 'u-app', email: 'founder@kaveri.in' },
-    defaults: { applications: { status: 'draft', revenue_history: [], funds_raised: [], utilisation: [], milestones: [] }, founders: { has_control: false } },
+    defaults: { applications: APP_DEFAULTS, founders: { has_control: false } },
     rpc: async (name, args, t) => { const a = t.applications[0]; return a.legal_name ? { data: 'SCST-2026-0001', error: null } : { data: null, error: { message: 'Please complete: startup legal name' } }; }
   });
   const { w, d, errors } = await load('apply/index.html', mock);
   await tick(120);
   ok(tables.applications.length === 1 && tables.founders.length === 1, 'signing in creates a draft with one founder');
-  ok(d.querySelectorAll('.nav button').length === 8, 'eight sections listed');
+  ok(d.querySelectorAll('.nav button').length === 5, 'five sections listed');
+  ok(!d.getElementById('a-sector') && !d.getElementById('a-stage'), 'sector and stage are not asked in the initial form');
+  setVal(w, d.getElementById('a-applicant_name'), 'Murugan');
+  setVal(w, d.getElementById('a-mobile'), '9876543210');
   setVal(w, d.getElementById('a-legal_name'), 'Kaveri Agro Pvt Ltd');
   setVal(w, d.getElementById('a-district'), 'Krishnagiri', 'change');
   await tick(700);
-  ok(tables.applications[0].legal_name === 'Kaveri Agro Pvt Ltd' && tables.applications[0].district === 'Krishnagiri', 'startup fields autosave');
+  ok(tables.applications[0].applicant_name === 'Murugan' && tables.applications[0].mobile === '9876543210' && tables.applications[0].district === 'Krishnagiri', 'applicant and startup fields autosave');
+  ok([...d.querySelectorAll('#a-district option')].some(o => o.value === 'Others'), 'district list includes Others');
   ok(/Saved/.test(d.getElementById('save').textContent), 'save status shows Saved');
+  ok([...d.querySelectorAll('#a-entity_type option')].some(o => o.value === 'Proprietorship'), 'entity type offers Proprietorship');
 
   click(w, d.querySelector('[data-go="1"]')); await tick(80);
   const fid = tables.founders[0].id;
   setVal(w, d.getElementById(`fo-${fid}-full_name`), 'Murugan');
   setVal(w, d.getElementById(`fo-${fid}-community`), 'SC', 'change'); await tick(20);
   setVal(w, d.getElementById(`fo-${fid}-equity_pct`), '40');
-  ok(/40%/.test(d.getElementById('meter').textContent) && /Needs more than 50%/.test(d.getElementById('meter').textContent), 'meter flags 40% as not enough');
+  ok(/40%/.test(d.getElementById('meter').textContent) && /Needs more than 51%/.test(d.getElementById('meter').textContent), 'meter flags 40% as not enough');
   ok(!!d.querySelector(`[data-cert="${fid}"]`), 'SC founder gets a community certificate upload');
   click(w, d.querySelector('[data-addf]')); await tick(80);
   const f2 = tables.founders[1].id;
@@ -123,92 +130,155 @@ console.log('Application form');
   click(w, d.querySelector(`[data-rmf="${f3}"]`)); await tick(60);
   setVal(w, d.getElementById(`fo-${fid}-has_control`), true, 'change');
   const mt = d.getElementById('meter').textContent;
-  ok(/55%/.test(mt) && /Meets the more-than-50% equity rule/.test(mt) && /holds management control/.test(mt), 'SC + ST combined 55% with control passes');
+  ok(/55%/.test(mt) && /Meets the more-than-51% equity rule/.test(mt) && /holds management control/.test(mt), 'SC + ST combined 55% with control passes');
   await tick(700);
   ok(Number(tables.founders[0].equity_pct) === 40 && tables.founders[0].has_control === true, 'founder fields autosave');
 
+  click(w, d.querySelector('[data-go="2"]')); await tick(60);
+  setVal(w, d.getElementById('a-ask_amount'), '5000000'); await tick(700);
+  ok(tables.applications[0].ask_amount === 5000000 && !d.querySelector('[data-addr]'), 'funding requirement saves; no detailed budget tables yet');
+
   click(w, d.querySelector('[data-go="3"]')); await tick(60);
-  click(w, d.querySelector('[data-addr="funds_raised"]')); await tick(20);
-  setVal(w, d.getElementById('r-funds_raised-0-amount'), '500000');
-  setVal(w, d.getElementById('rev-2024-25'), '1200000');
-  await tick(700);
-  ok(tables.applications[0].funds_raised[0].amount === 500000 && tables.applications[0].revenue_history.find(r => r.fy === '2024-25').revenue === 1200000, 'repeating rows and revenue history save');
+  ok(d.querySelectorAll('input[type=file][data-doc]').length === 2, 'two document slots: pitch deck and incorporation / Udyam');
 
-  click(w, d.querySelector('[data-go="5"]')); await tick(60);
-  setVal(w, d.getElementById('a-ask_amount'), '5000000');
-  click(w, d.querySelector('[data-addr="utilisation"]')); await tick(20);
-  setVal(w, d.getElementById('r-utilisation-0-amount'), '3000000');
-  ok(/₹30,00,000/.test(d.getElementById('util-sum').textContent) && /₹50,00,000/.test(d.getElementById('util-sum').textContent), 'utilisation total compares with the ask in Indian format');
-
-  click(w, d.querySelector('[data-go="6"]')); await tick(60);
-  ok(d.querySelectorAll('input[type=file][data-doc]').length === 7, 'seven document slots');
-  click(w, d.querySelector('[data-go="0"]')); await tick(60);
-  ok([...d.querySelectorAll('#a-entity_type option')].some(o => o.value === 'Proprietorship'), 'entity type offers Proprietorship');
-  click(w, d.querySelector('[data-go="6"]')); await tick(60);
-
-  click(w, d.querySelector('[data-go="7"]')); await tick(60);
+  click(w, d.querySelector('[data-go="4"]')); await tick(60);
   const items = d.querySelectorAll('#checklist li.no').length;
   ok(items > 0 && d.getElementById('submit-btn').disabled, 'submit stays disabled while items are missing (' + items + ' open)');
-  ok(/Community certificate for every founder/.test(d.getElementById('checklist').textContent) && /Financial statements/.test(d.getElementById('checklist').textContent), 'checklist names missing certificates and financial statements');
-
-  // Pretend everything is filled and submit.
-  Object.assign(tables.applications[0], {});
-  const appState = tables.applications[0];
+  const cl = d.getElementById('checklist').textContent;
+  ok(/Community certificate for every founder/.test(cl) && /Pitch deck/.test(cl) && !/Financial statements|cap table/i.test(cl), 'checklist names the stage 1 items only');
   ok(errors.length === 0, 'no script errors on the form' + (errors.length ? ': ' + errors.join(' | ') : ''));
+}
+
+// ---- what the applicant sees after submitting ----
+console.log('Applicant status after submitting');
+async function doneCase(extra, notices) {
+  const tables = {
+    applications: [Object.assign({ id: 'A9', applicant_id: 'u-d', status: 'submitted', fy: FY, app_no: 'SCST-2026-0009', applicant_name: 'Raja', legal_name: 'Raja Foods', district: 'Salem', ask_amount: 100000, submitted_at: '2026-12-01T00:00:00Z' }, extra)],
+    founders: [{ id: 'F9', application_id: 'A9', position: 0, full_name: 'Raja', community: 'ST', equity_pct: 100 }],
+    documents: [], notifications: notices
+  };
+  const mock = makeMock(tables, { user: { id: 'u-d', email: 'raja@x.in' }, defaults: { applications: APP_DEFAULTS }, rpc: async () => ({}) });
+  const { w, d, errors } = await load('apply/index.html', mock);
+  await tick(150);
+  return { t: d.querySelector('.done-card').textContent, errors };
+}
+{
+  const r1 = await doneCase({}, []);
+  ok(/has been received/.test(r1.t) && /SCST-2026-0009/.test(r1.t), 'a new submission shows "received" with the application number');
+  const r2 = await doneCase({ screening_result: 'selected', screening_note: 'Please keep ready your cap table', screened_at: '2026-12-02T00:00:00Z' }, []);
+  ok(/has been received/.test(r2.t) && !/selected for the next stage/.test(r2.t), 'a decision is not shown before the email is sent');
+  const r3 = await doneCase({ screening_result: 'selected', screening_note: 'Please keep ready your cap table', screened_at: '2026-12-02T00:00:00Z' }, [{ application_id: 'A9', kind: 'screening', sent_at: '2026-12-02T01:00:00Z' }]);
+  ok(/selected for the next stage/.test(r3.t) && /cap table/.test(r3.t), 'after the email, a selected applicant sees the next step and the note');
+  const r4 = await doneCase({ screening_result: 'rejected', screening_note: 'Not a startup as defined', screened_at: '2026-12-02T00:00:00Z' }, [{ application_id: 'A9', kind: 'screening', sent_at: '2026-12-02T01:00:00Z' }]);
+  ok(/not selected/i.test(r4.t) && /Not a startup as defined/.test(r4.t) && /apply again/.test(r4.t), 'after the email, a rejected applicant sees the note and may apply again');
+  ok(r1.errors.length + r2.errors.length + r3.errors.length + r4.errors.length === 0, 'no script errors on the status page');
+}
+{
+  // rejected last financial year -> a new draft for this year
+  const tables = {
+    applications: [{ id: 'OLD', applicant_id: 'u-r', status: 'submitted', fy: '2020-21', created_at: '2020-06-01T00:00:00Z', screening_result: 'rejected', app_no: 'SCST-2020-0001' }],
+    founders: [], documents: [], notifications: []
+  };
+  const mock = makeMock(tables, { user: { id: 'u-r', email: 'r@x.in' }, defaults: { applications: APP_DEFAULTS, founders: { has_control: false } }, rpc: async () => ({}) });
+  const { w, d } = await load('apply/index.html', mock);
+  await tick(150);
+  ok(tables.applications.length === 2 && tables.applications[1].fy === FY && !!d.getElementById('a-legal_name'), 'an applicant rejected in an earlier year starts a fresh application');
 }
 
 // ================= REVIEW PAGE =================
 console.log('Review pipeline');
 {
   const now = new Date().toISOString();
+  const mk = (id, no, name) => ({ id, status: 'submitted', fy: FY, app_no: no, legal_name: name, applicant_name: 'Owner', mobile: '90000', district: 'Krishnagiri', submitted_at: now, applicant_email: id + '@x.in',
+      revenue_history: [], funds_raised: [], utilisation: [], milestones: [], ask_amount: 5000000, control_details: 'MD is SC', consent_at: now });
   const tables = {
     staff: [{ user_id: 'u-staff', email: 's@startuptn.in', full_name: 'Priya', role: 'admin' }],
-    applications: [{ id: 'A1', status: 'submitted', app_no: 'SCST-2026-0001', legal_name: 'Kaveri Agro Pvt Ltd', district: 'Krishnagiri', sector: 'AgriTech', submitted_at: now, applicant_email: 'founder@kaveri.in',
-      revenue_history: [{ fy: '2024-25', revenue: 1200000 }], funds_raised: [], utilisation: [{ head: 'Machinery', amount: 3000000 }], milestones: [], ask_amount: 5000000, control_details: 'MD is SC', consent_at: now }],
+    applications: [mk('A1', 'SCST-2026-0001', 'Kaveri Agro Pvt Ltd'), mk('A2', 'SCST-2026-0002', 'Salem Snacks')],
     founders: [{ id: 'F1', application_id: 'A1', position: 0, full_name: 'Murugan', community: 'SC', equity_pct: 40, has_control: true, cert_path: 'u/A1/c.pdf', cert_name: 'c.pdf' },
                { id: 'F2', application_id: 'A1', position: 1, full_name: 'Selvi', community: 'ST', equity_pct: 15, has_control: false, cert_path: 'u/A1/d.pdf', cert_name: 'd.pdf' }],
     documents: [{ id: 'D1', application_id: 'A1', kind: 'pitch_deck', path: 'u/A1/p.pdf', file_name: 'deck.pdf', uploaded_by_staff: false }],
-    reviews: [{ application_id: 'A1', stage: 'validation', status: 'active', stage_since: now, data: {}, updated_at: now }],
-    activity: []
+    reviews: [{ application_id: 'A1', stage: 'screening', status: 'active', stage_since: now, data: {}, updated_at: now },
+              { application_id: 'A2', stage: 'screening', status: 'active', stage_since: now, data: {}, updated_at: now }],
+    activity: [], notifications: []
   };
-  const mock = makeMock(tables, { user: { id: 'u-staff', email: 's@startuptn.in' }, defaults: {}, rpc: async () => ({}) });
+  const calls = [];
+  const rpc = async (name, args, t) => {
+    calls.push([name, args]);
+    if (name !== 'screen_application') return {};
+    const a = t.applications.find(x => x.id === args.p_id), r = t.reviews.find(x => x.application_id === args.p_id);
+    if (args.p_decision === 'rejected' && !args.p_note) return { error: { message: 'A note for the applicant is required when rejecting' } };
+    Object.assign(a, { screening_result: args.p_decision, screening_note: args.p_note, screened_at: new Date().toISOString() });
+    r.data = Object.assign({}, r.data, { screening: Object.assign({}, args.p_checks, { outcome: args.p_decision }) });
+    r.updated_at = new Date(Date.now() + 5).toISOString();
+    if (args.p_decision === 'selected') { r.stage = 'detailed'; r.stage_since = new Date().toISOString(); }
+    else Object.assign(r, { status: 'rejected', closed_reason: args.p_note, closed_at_step: 'screening', closed_at: new Date().toISOString() });
+    return { data: null, error: null };
+  };
+  const invoke = async (n, a) => {
+    const ap = tables.applications.find(x => x.id === a.body.application_id);
+    if (invoke.fail) return { data: { ok: false, error: 'SMTP not set up' }, error: null };
+    tables.notifications.push({ application_id: ap.id, kind: 'screening', to_email: ap.applicant_email, sent_at: new Date(Date.now() + 10).toISOString() });
+    return { data: { ok: true, to: ap.applicant_email }, error: null };
+  };
+  const mock = makeMock(tables, { user: { id: 'u-staff', email: 's@startuptn.in' }, defaults: {}, rpc, invoke });
   const { w, d, errors } = await load('review/index.html', mock);
   await tick(150);
   ok(/Kaveri Agro/.test(d.getElementById('main').textContent), 'staff sees the submitted application');
+  ok(/Screening/.test(d.querySelector('.flow').textContent) && /Detailed form/.test(d.querySelector('.flow').textContent) && !/SME pitch/.test(d.querySelector('.flow').textContent), 'pipeline starts with Screening and the detailed form; the SME pitch step is gone');
   click(w, d.querySelector('[data-open="A1"]')); await tick(60);
   ok(!!d.querySelector('.drawer'), 'drawer opens');
   click(w, d.querySelector('[data-tab="application"]')); await tick(20);
-  ok(/SC\/ST equity 55%/.test(d.querySelector('.drawer').textContent), 'application tab shows 55% SC/ST equity');
+  ok(/SC\/ST equity 55%/.test(d.querySelector('.drawer').textContent) && /90000/.test(d.querySelector('.drawer').textContent), 'application tab shows 55% SC/ST equity and the mobile number');
   click(w, d.querySelector('[data-tab="workflow"]')); await tick(20);
-  const acc = () => d.querySelector('[data-act="v_accept"]');
-  ok(acc() && acc().disabled, 'accept is locked until checks are ticked');
-  for (const k of ['certVerified', 'equityVerified', 'controlVerified', 'complete', 'dupChecked']) {
-    setVal(w, d.getElementById('f-validation-' + k), true, 'change'); await tick(40);
+  const sel = () => d.querySelector('[data-act="sc_select"]');
+  ok(sel() && sel().disabled, 'select is locked until the five checks are ticked');
+  for (const k of ['certVerified', 'equityVerified', 'controlVerified', 'startupVerified', 'dupChecked']) {
+    setVal(w, d.getElementById('f-screening-' + k), true, 'change'); await tick(40);
   }
-  ok(tables.reviews[0].data.validation.dupChecked === true, 'validation checks save to the review row');
-  ok(acc() && !acc().disabled, 'accept unlocks after all five checks');
-  click(w, acc()); await tick(80);
-  ok(tables.reviews[0].stage === 'pitch' && tables.reviews[0].data.validation.outcome === 'accepted', 'accept moves to SME pitch and keeps check data');
-  ok(tables.activity.length === 1, 'move is written to the activity log');
-  setVal(w, d.getElementById('f-pitch-startupStage'), 'prototype', 'change'); await tick(40);
-  ok(/not funded under this scheme/.test(d.querySelector('.drawer').textContent), 'prototype stage shows the MSME / reject warning');
-  ok(d.querySelector('[data-act="p_bdd"]').disabled, 'BDD recommendation locked for prototype stage');
-  click(w, d.querySelector('[data-act="p_msme"]')); await tick(30);
-  ok(!!d.getElementById('pend-text'), 'MSME referral asks for a note');
-  setVal(w, d.getElementById('pend-text'), 'Trading business, not a startup');
-  click(w, d.querySelector('[data-act="confirm"]')); await tick(80);
-  ok(tables.reviews[0].status === 'msme' && tables.reviews[0].closed_at_step === 'pitch', 'referral closes the application at the pitch step');
-  ok(/Referred to MSME Dept/.test(d.querySelector('.drawer').textContent), 'drawer shows the closed banner');
-  // stale write is caught
-  tables.reviews[0].updated_at = 'changed-elsewhere';
+  ok(tables.reviews[0].data.screening.dupChecked === true, 'screening checks save to the review row');
+  ok(sel() && !sel().disabled, 'select unlocks after all five checks');
+  click(w, sel()); await tick(30);
+  setVal(w, d.getElementById('pend-text'), 'Keep your cap table ready');
+  click(w, d.querySelector('[data-act="confirm"]')); await tick(120);
+  const call = calls.find(c => c[0] === 'screen_application');
+  ok(call && call[1].p_decision === 'selected' && call[1].p_note === 'Keep your cap table ready' && call[1].p_checks.certVerified === true, 'select records the decision, the note and the checks');
+  ok(tables.reviews[0].stage === 'detailed', 'selected applicant moves to the detailed application stage');
+  ok(/Not sent yet/.test(d.querySelector('.drawer').textContent) && !!d.querySelector('[data-act="send_mail"]'), 'the drawer offers "Send email" and says it has not been sent');
+  click(w, d.querySelector('[data-act="send_mail"]')); await tick(150);
+  ok(tables.notifications.length === 1 && /Sent to A1@x\.in/i.test(d.querySelector('.drawer').textContent), 'Send email sends once and shows when and to whom');
+  ok(!!tables.activity.find(x => /email sent/i.test(x.text)), 'the email is written to the activity log');
+  ok(/Send again/.test(d.querySelector('[data-act="send_mail"]').textContent), 'the button changes to "Send again"');
+
+  // rejection needs a note, then the email
+  click(w, d.querySelector('[data-act="close"]')); await tick(30);
+  click(w, d.querySelector('[data-open="A2"]')); await tick(60);
+  for (const k of ['certVerified', 'equityVerified']) { setVal(w, d.getElementById('f-screening-' + k), true, 'change'); await tick(40); }
+  click(w, d.querySelector('[data-act="sc_reject"]')); await tick(30);
+  const before = calls.length;
+  click(w, d.querySelector('[data-act="confirm"]')); await tick(60);
+  ok(calls.length === before, 'rejecting without a note is refused on the page');
+  setVal(w, d.getElementById('pend-text'), 'Not a startup as defined');
+  click(w, d.querySelector('[data-act="confirm"]')); await tick(120);
+  ok(tables.reviews[1].status === 'rejected' && tables.reviews[1].closed_reason === 'Not a startup as defined' && tables.reviews[1].closed_at_step === 'screening', 'rejection closes the application with the note');
+  ok(/Send email/.test(d.querySelector('[data-act="send_mail"]').textContent) && /Rejected/.test(d.querySelector('.drawer').textContent), 'a rejected application also offers "Send email"');
+  invoke.fail = true;
+  click(w, d.querySelector('[data-act="send_mail"]')); await tick(120);
+  ok(tables.notifications.length === 1 && /SMTP not set up/.test(document_toast(d)), 'a failed send shows the reason and records nothing');
+  invoke.fail = false;
+  click(w, d.querySelector('[data-act="send_mail"]')); await tick(150);
+  ok(tables.notifications.length === 2, 'the rejection email can be sent after a failure');
+
+  // stale write is caught; admin can reopen at screening
+  tables.reviews[1].updated_at = 'changed-elsewhere';
   click(w, d.querySelector('[data-act="reopen-toggle"]')); await tick(20);
   click(w, d.querySelector('[data-act="reopen"]')); await tick(100);
-  ok(tables.reviews[0].status === 'msme', 'a write against a stale version is refused');
+  ok(tables.reviews[1].status === 'rejected', 'a write against a stale version is refused');
   click(w, d.querySelector('[data-act="reopen-toggle"]')); await tick(20);
   click(w, d.querySelector('[data-act="reopen"]')); await tick(100);
-  ok(tables.reviews[0].status === 'active' && tables.reviews[0].stage === 'pitch', 'after reload, an admin can reopen');
+  ok(tables.reviews[1].status === 'active' && tables.reviews[1].stage === 'screening', 'after reload, an admin can reopen at screening');
   ok(errors.length === 0, 'no script errors in the pipeline' + (errors.length ? ': ' + errors.join(' | ') : ''));
 }
+function document_toast(d) { const t = d.querySelector('.toast'); return t ? t.textContent : ''; }
 
 // ================= AUTOFILL FROM DOCUMENTS =================
 console.log('Document autofill');
@@ -222,7 +292,7 @@ console.log('Document autofill');
   };
   const mock = makeMock(tables, {
     user: { id: 'u-af', email: 'founder@kaveri.in' },
-    defaults: { applications: { status: 'draft', revenue_history: [], funds_raised: [], utilisation: [], milestones: [] }, founders: { has_control: false } },
+    defaults: { applications: APP_DEFAULTS, founders: { has_control: false } },
     rpc: async () => ({ data: null, error: null }),
     invoke: async (n, a) => ({ data: { kind: a.body.kind, fields: readings[a.body.kind] }, error: null })
   });
@@ -233,21 +303,15 @@ console.log('Document autofill');
     Object.defineProperty(input, 'files', { value: [new w.File(['x'], kind + '.pdf', { type: 'application/pdf' })], configurable: true });
     input.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(250);
   };
-  click(w, d.querySelector('[data-go="6"]')); await tick(60);
+  click(w, d.querySelector('[data-go="3"]')); await tick(60);
   await upload('incorporation', d.querySelector('[data-doc="incorporation"]'));
   const a = tables.applications[0];
   ok(a.cin === 'U01100TN2023PTC123456' && a.district === 'Krishnagiri' && a.pincode === '635109', 'incorporation certificate fills blank fields');
   ok(a.legal_name === 'Kaveri Agro Pvt Ltd', 'a field the applicant already filled is not overwritten');
   ok(/does not match|the form says/.test(d.querySelector('.auto').textContent) || /the form says/.test(d.querySelector('.auto').textContent), 'a differing legal name is flagged for review');
   await upload('pitch_deck', d.querySelector('[data-doc="pitch_deck"]'));
-  ok(a.sector === 'AgriTech' && a.stage === 'early' && a.ask_amount === 5000000, 'pitch deck fills sector, stage and ask');
-  ok(!a.website && a.fulltime_employees == null, 'unsafe website and negative numbers are rejected');
-  await upload('cap_table', d.querySelector('[data-doc="cap_table"]'));
-  const names = tables.founders.map(f => f.full_name);
-  ok(names.includes('Murugan S') && names.includes('Lakshmi R') && !names.includes('Seed Ventures LLP'), 'cap table adds individuals, not funds');
-  ok(tables.founders.find(f => f.full_name === 'Murugan S').equity_pct === 55, 'founder equity read from the cap table');
-  ok(tables.founders.every(f => !f.community && !f.has_control), 'community and control are never auto-filled');
-  ok(/look like companies or funds/.test(d.querySelector('.auto').textContent), 'skipped fund is explained to the applicant');
+  ok(a.ask_amount === 5000000 && !a.sector && !a.stage && !a.problem, 'pitch deck fills only the funding ask; fields not on this form stay empty');
+  ok(!a.website && a.fulltime_employees == null, 'fields not on this form, and unsafe values, are never written');
   ok(!a.declare_control, 'declarations are never auto-ticked');
   ok(errors.length === 0, 'no script errors during autofill');
   const mock2 = makeMock(tables, { user: { id: 'u-af', email: 'f@k.in' }, defaults: {}, rpc: async () => ({}), invoke: async () => ({ data: null, error: new Error('down') }) });

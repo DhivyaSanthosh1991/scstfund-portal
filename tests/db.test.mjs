@@ -54,16 +54,16 @@ const appId = await as(A, async () => {
 await as(A, async () => {
   await q(`insert into founders(application_id, full_name, community, equity_pct, has_control, position) values ($1,'Murugan','SC',30,true,0),($1,'Investor','Other',70,false,1)`, [appId]);
   const e = await err(q(`select submit_application($1)`, [appId]));
-  ok(e && e.includes('more than 50% of equity (currently 30.00%)'), 'blocks submit at 30% SC/ST equity');
+  ok(e && e.includes('more than 51% of equity (currently 30.00%)'), 'blocks submit at 30% SC/ST equity');
   ok(e && e.includes('community certificate') && e.includes('pitch deck'), 'lists missing certificate and documents');
 });
 
-// 3. exactly 50% still blocked
+// 3. exactly 51% still blocked
 await as(A, async () => {
-  await q(`update founders set equity_pct=50 where application_id=$1 and community='SC'`, [appId]);
-  await q(`update founders set equity_pct=50 where application_id=$1 and community='Other'`, [appId]);
+  await q(`update founders set equity_pct=51 where application_id=$1 and community='SC'`, [appId]);
+  await q(`update founders set equity_pct=49 where application_id=$1 and community='Other'`, [appId]);
   const e = await err(q(`select submit_application($1)`, [appId]));
-  ok(e && e.includes('currently 50.00%'), 'blocks submit at exactly 50%');
+  ok(e && e.includes('currently 51.00%'), 'blocks submit at exactly 51%');
 });
 
 // 4. combined SC + ST above 50%, control with a non-SC/ST founder only -> blocked
@@ -72,7 +72,7 @@ await as(A, async () => {
   await q(`update founders set equity_pct=45, has_control=true where application_id=$1 and community='Other'`, [appId]);
   await q(`insert into founders(application_id, full_name, community, equity_pct, has_control, position) values ($1,'Selvi','ST',20,false,2)`, [appId]);
   const e = await err(q(`select submit_application($1)`, [appId]));
-  ok(e && !e.includes('more than 50%') && e.includes('management control'), 'combined 55% passes equity, but control must sit with SC/ST');
+  ok(e && !e.includes('more than 51%') && e.includes('management control'), 'combined 55% passes equity, but control must sit with SC/ST');
 });
 
 // 5. storage: own folder ok, other folder refused
@@ -89,11 +89,11 @@ await as(A, async () => {
 const appNo = await as(A, async () => {
   await q(`update founders set has_control=true where application_id=$1 and community='SC'`, [appId]);
   await q(`update founders set cert_path=$2, cert_name='cert.pdf' where application_id=$1`, [appId, `${A}/${appId}/cert.pdf`]);
-  for (const k of ['pitch_deck','incorporation','cap_table','financials'])
+  for (const k of ['pitch_deck','incorporation'])
     await q(`insert into documents(application_id, kind, path, file_name) values ($1,$2,$3,$4)`, [appId, k, `${A}/${appId}/${k}.pdf`, k + '.pdf']);
   const fake = await err(q(`insert into documents(application_id, kind, path, uploaded_by_staff) values ($1,'im','staff/x.pdf',true)`, [appId]));
   ok(fake !== null, 'applicant cannot add a staff document');
-  await q(`update applications set entity_type='Private Limited', incorporation_date='2024-04-01', address='Hosur Rd', district='Krishnagiri',
+  await q(`update applications set applicant_name='Murugan', mobile='9876543210', entity_type='Private Limited', incorporation_date='2024-04-01', address='Hosur Rd', district='Krishnagiri',
      sector='AgriTech', stage='early', problem='p', solution='s', business_model='b', revenue_model='r', ask_amount=5000000,
      control_details='Murugan is Managing Director', declare_control=true, declare_accurate=true, declare_no_duplicate=true,
      consent_processing=true, consent_sharing=true where id=$1`, [appId]);
@@ -127,10 +127,11 @@ await as(B, async () => {
 // 8. staff
 await as(S, async () => {
   const r = await q(`select a.app_no, r.stage, r.status from applications a join reviews r on r.application_id=a.id`);
-  ok(r.rows.length === 1 && r.rows[0].stage === 'validation' && r.rows[0].app_no === appNo, 'staff sees submitted application at validation');
-  await q(`update reviews set stage='pitch', data = data || '{"validation":{"outcome":"accepted"}}' where application_id=$1`, [appId]);
+  ok(r.rows.length === 1 && r.rows[0].stage === 'screening' && r.rows[0].app_no === appNo, 'staff sees submitted application at screening');
+  await q(`update reviews set stage='detailed_review', data = data || '{"x":1}' where application_id=$1`, [appId]);
   const r2 = await q(`select stage, updated_by from reviews where application_id=$1`, [appId]);
-  ok(r2.rows[0].stage === 'pitch' && r2.rows[0].updated_by === S, 'staff can move stage; updated_by recorded');
+  ok(r2.rows[0].stage === 'detailed_review' && r2.rows[0].updated_by === S, 'staff can move stage; updated_by recorded');
+  await q(`update reviews set stage='screening' where application_id=$1`, [appId]);
   await q(`insert into activity(application_id, text) values ($1,'Eligibility validated')`, [appId]);
   const a = await q(`select count(*)::int n from activity where application_id=$1`, [appId]);
   ok(a.rows[0].n === 2, 'staff writes and reads activity');
@@ -149,6 +150,64 @@ await as(S, async () => {
 await as(A, async () => {
   const d = await q(`select kind from documents where application_id=$1`, [appId]);
   ok(d.rows.every(x => x.kind !== 'im'), 'applicant does not see staff documents such as the IM');
+});
+
+// 10. screening
+await as(A, async () => {
+  const e = await err(q(`select screen_application($1,'selected',null,'{}')`, [appId]));
+  ok(e && e.includes('Not allowed'), 'applicant cannot make a screening decision');
+});
+await as(S, async () => {
+  const bad = await err(q(`select screen_application($1,'rejected','  ','{}')`, [appId]));
+  ok(bad && bad.includes('note'), 'rejecting needs a note for the applicant');
+  const bad2 = await err(q(`select screen_application($1,'maybe','x','{}')`, [appId]));
+  ok(bad2 && bad2.includes('Invalid'), 'only selected or rejected are accepted');
+  await q(`select screen_application($1,'selected','Welcome','{"certVerified":true}')`, [appId]);
+  const r = await q(`select r.stage, r.status, r.data->'screening'->>'outcome' o, a.screening_result, a.screening_note, a.screened_by from reviews r join applications a on a.id=r.application_id where r.application_id=$1`, [appId]);
+  ok(r.rows[0].stage === 'detailed' && r.rows[0].status === 'active' && r.rows[0].o === 'selected' && r.rows[0].screening_result === 'selected' && r.rows[0].screened_by === S, 'select moves the application to the detailed stage');
+  const again = await err(q(`select screen_application($1,'rejected','late','{}')`, [appId]));
+  ok(again && again.includes('not at screening'), 'cannot screen twice');
+  const act = await q(`select text from activity where application_id=$1 and text like 'Screening%'`, [appId]);
+  ok(act.rows.length === 1, 'screening decision is logged');
+});
+await as(A, async () => {
+  const r = await q(`select screening_result, screening_note, fy from applications where id=$1`, [appId]);
+  ok(r.rows[0].screening_result === 'selected' && r.rows[0].screening_note === 'Welcome', 'applicant can read the decision');
+  ok(/^\d{4}-\d{2}$/.test(r.rows[0].fy), 'application carries a financial year (' + r.rows[0].fy + ')');
+  await q(`update applications set screening_result='rejected', fy='2019-20' where id=$1`, [appId]);
+  const c = await q(`select screening_result, fy from applications where id=$1`, [appId]);
+  ok(c.rows[0].screening_result === 'selected' && c.rows[0].fy !== '2019-20', 'applicant cannot change decision or financial year');
+  const dup = await err(q(`insert into applications(legal_name) values ('Second try')`));
+  ok(dup !== null, 'one application per applicant per financial year');
+});
+
+// 11. rejection path with a second applicant
+const app2 = await as(B, async () => {
+  const r = await q(`insert into applications(applicant_name, mobile, legal_name, entity_type, incorporation_date, address, district, ask_amount, control_details,
+      declare_control, declare_accurate, declare_no_duplicate, consent_processing, consent_sharing) values ('Raja','9000000000','Raja Foods','Proprietorship','2024-01-01','Salem','Salem',100000,'Owner',true,true,true,true,true) returning id`);
+  const id = r.rows[0].id;
+  await q(`insert into founders(application_id, full_name, community, equity_pct, has_control, cert_path, cert_name, position) values ($1,'Raja','ST',100,true,'p','c.pdf',0)`, [id]);
+  for (const k of ['pitch_deck','incorporation']) await q(`insert into documents(application_id, kind, path, file_name) values ($1,$2,$3,'f.pdf')`, [id, k, `${B}/${id}/${k}.pdf`]);
+  await q(`select submit_application($1)`, [id]);
+  return id;
+});
+await as(S, async () => {
+  await q(`select screen_application($1,'rejected','Not a startup as defined','{}')`, [app2]);
+  const r = await q(`select status, closed_reason, closed_at_step, stage from reviews where application_id=$1`, [app2]);
+  ok(r.rows[0].status === 'rejected' && r.rows[0].closed_reason === 'Not a startup as defined' && r.rows[0].closed_at_step === 'screening', 'rejection closes the application with the note');
+  const n = await err(q(`insert into notifications(application_id,kind,to_email) values ($1,'screening','b@x.in')`, [app2]));
+  ok(n !== null, 'staff cannot write the email log directly');
+});
+await db.exec(`insert into notifications(application_id,kind,to_email,subject) values ('${app2}','screening','b@x.in','Update')`);
+await as(B, async () => {
+  const n = await q(`select * from notifications`);
+  ok(n.rows.length === 1, 'applicant sees the email sent to them');
+  const e = await err(q(`insert into notifications(application_id,kind,to_email) values ($1,'screening','b@x.in')`, [app2]));
+  ok(e !== null, 'applicant cannot write the email log');
+});
+await as(A, async () => {
+  const n = await q(`select * from notifications`);
+  ok(n.rows.length === 0, 'another applicant cannot see emails');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

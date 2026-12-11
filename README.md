@@ -23,7 +23,7 @@ scst-fund-portal/
 
 **Eligibility is checked twice**: live on the form, and again on the server when they press Submit. The server refuses the submission unless:
 
-- SC/ST founders together hold **more than 50%** of equity (exactly 50% is refused)
+- SC/ST founders together hold **more than 51%** of equity (exactly 51% is refused)
 - founder shareholding does not add up to more than 100%
 - at least one SC/ST founder is marked as holding operational and management control, and the applicant has described how control is held
 - every SC/ST founder has a community certificate attached
@@ -83,7 +83,7 @@ To remove access: `delete from public.staff where email = 'name@startuptn.in';`
 
 ## Before going live
 - Have legal review the four declarations and consents on the last section of the form, and publish a privacy notice. Community certificates are sensitive personal data under the DPDP Act, 2023.
-- Confirm the eligible entity types and any other scheme rules. Only the more-than-50% equity and control rules are enforced.
+- Confirm the eligible entity types and any other scheme rules. Only the more-than-51% equity and control rules are enforced.
 - Turn on CAPTCHA under **Authentication → Bot and abuse protection**. The form will then need a CAPTCHA widget added to the sign-in step; ask me to add it.
 - Decide how long applications and documents are kept, and enable database backups (Supabase Pro plan).
 - Run one full test application end to end with real email.
@@ -121,3 +121,25 @@ category vs selection, form vs certificate legal name). It never fills community
 - Limit: 30 reads per applicant per 24 h (table `extraction_log`).
 - Staff must still verify certificates by eye; the reader checks nothing about authenticity.
 - The privacy notice must say uploaded files are processed by an AI service (Anthropic).
+
+
+## Stage 1: initial application and screening
+
+- The public form (`/apply/`) now collects only the **initial application**: applicant, startup, founders with community certificates, funding requirement, pitch deck and incorporation certificate / Udyam. The detailed form is collected later, from selected applicants.
+- Each application belongs to a **financial year** (April to March). An applicant rejected in an earlier year can sign in with the same email and start a new application.
+- On `/review/`, a fund-team member ticks the five eligibility checks, then **selects** or **rejects** (a note for the applicant is required on rejection). Nothing is emailed until someone clicks **Send email**.
+- The applicant sees the result on `/apply/` only after the email has been sent. Sent emails are logged in `public.notifications`.
+
+### Email sending (Edge Function `notify-applicant`)
+
+Add these secrets under Supabase → Edge Functions → Secrets:
+
+| Secret | Value |
+| --- | --- |
+| `SMTP_HOST` | `smtp.gmail.com` |
+| `SMTP_PORT` | `465` |
+| `SMTP_USER` | `scstfund@startuptn.in` |
+| `SMTP_PASS` | the 16-character app password |
+| `SITE_URL` | optional, defaults to `https://scstfund-portal.netlify.app` |
+
+Database changes for this stage are in `supabase/stage1.sql` (also appended to `schema.sql`).
