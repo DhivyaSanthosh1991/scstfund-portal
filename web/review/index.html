@@ -120,6 +120,14 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
 .log-item:last-child{border-bottom:0}
 .log-item time{font-size:11.5px;color:var(--faint)}
 .log-item .who{color:var(--muted);font-size:12px}
+.views{display:flex;gap:2px;margin:0 0 16px;border-bottom:1px solid var(--line)}
+.view{background:none;border:0;border-bottom:2px solid transparent;padding:8px 14px;color:var(--muted);font-weight:500}
+.view.on{color:var(--fg);border-bottom-color:var(--accent)}
+.aud-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.aud-filters{grid-template-columns:1fr 1fr}}
+table.aud td{vertical-align:top}.nowrap{white-space:nowrap}
+ul.chg{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted)}ul.chg li{margin:3px 0;word-break:break-word}
+.ans{white-space:pre-wrap;word-break:break-word}
 @media (prefers-reduced-motion:no-preference){.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(20px);opacity:.6}to{transform:none;opacity:1}}}
 </style>
 </head>
@@ -152,12 +160,12 @@ const OUTCOMES={funded:{label:'Funded',color:'var(--ok)'},msme:{label:'Referred 
 const PARAMS=[['businessModel','Business model'],['revenue','Revenue'],['scalability','Scope of industry & scalability'],['team','Founding team strength']];
 const STAGE_TYPES=[['','Select'],['idea','Idea stage'],['prototype','Prototype'],['early','Early stage'],['growth','Growth stage']];
 const DD_STATUS=[['','Not started'],['progress','In progress'],['done','Completed']];
-const DOC_LABELS={pitch_deck:'Pitch deck',incorporation:'Certificate of incorporation',cap_table:'Shareholding pattern / cap table',financials:'Financial statements',quotation:'Capex quotation',loi:'LOI / testimonial',other:'Other',im:'Investment Memorandum',term_sheet:'Term sheet',ldd:'LDD report',fdd:'FDD report',ssha:'SSHA'};
+const DOC_LABELS={dpiit_certificate:'DPIIT certificate',pitch_deck:'Pitch deck',incorporation:'Certificate of incorporation',cap_table:'Shareholding pattern / cap table',financials:'Financial statements',quotation:'Capex quotation',loi:'LOI / testimonial',other:'Other',im:'Investment Memorandum',term_sheet:'Term sheet',ldd:'LDD report',fdd:'FDD report',ssha:'SSHA'};
 const LATE_DAYS=21;
 
 let sb=null,user=null,staff=null,staffList={};
 let apps=[],loaded=false,loadErr='';
-let ui={filter:'active',q:'',openId:null,tab:'workflow',pending:null,expanded:{},reopenOpen:false};
+let ui={filter:'active',q:'',openId:null,tab:'workflow',pending:null,expanded:{},reopenOpen:false,view:'pipeline'};
 let authStep='email',authEmail='',authBusy=false,authMsg='';
 let log=[],logFor=null;
 const queues={};
@@ -188,14 +196,14 @@ function stageLabel(v){const f=STAGE_TYPES.find(x=>x[0]===v);return v&&f?f[1]:''
 
 /* ---------- data ---------- */
 async function loadAll(){
-  const {data,error}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*), notifications(*)').eq('status','submitted').order('submitted_at',{ascending:false});
+  const {data,error}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*), notifications(*), detailed_applications(*)').eq('status','submitted').order('submitted_at',{ascending:false});
   if(error){loadErr='Could not load applications. Reload the page to try again.';loaded=true;renderAll();return;}
-  apps=(data||[]).map(a=>{a.review=one(a.reviews)||{};delete a.reviews;(a.founders||[]).sort((x,y)=>x.position-y.position);return a;});
+  apps=(data||[]).map(a=>{a.review=one(a.reviews)||{};delete a.reviews;a.detailed=one(a.detailed_applications)||null;delete a.detailed_applications;(a.founders||[]).sort((x,y)=>x.position-y.position);return a;});
   loaded=true;loadErr='';renderAll();
 }
 async function reloadOne(id){
-  const {data}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*), notifications(*)').eq('id',id).single();
-  if(data){data.review=one(data.reviews)||{};delete data.reviews;const i=apps.findIndex(a=>a.id===id);if(i>=0)apps[i]=data;else apps.unshift(data);}
+  const {data}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*), notifications(*), detailed_applications(*)').eq('id',id).single();
+  if(data){data.review=one(data.reviews)||{};delete data.reviews;data.detailed=one(data.detailed_applications)||null;delete data.detailed_applications;const i=apps.findIndex(a=>a.id===id);if(i>=0)apps[i]=data;else apps.unshift(data);}
 }
 async function loadStaff(){const {data}=await sb.from('staff').select('user_id,full_name,email');(data||[]).forEach(s=>{staffList[s.user_id]=s.full_name||s.email;});}
 
@@ -221,7 +229,9 @@ async function loadLog(id,force){
   const {data}=await sb.from('activity').select('*').eq('application_id',id).order('at',{ascending:false}).limit(80);
   log=data||[];logFor=id;if(ui.openId===id)renderAll();
 }
-async function openFile(path){
+async function openFile(path,name){
+  const a=ui.openId&&byId(ui.openId);
+  if(a)sb.rpc('audit_note',{p_app:a.id,p_action:'document.viewed',p_details:{name:name||''}}).then(()=>{},()=>{});
   const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(path,300);
   if(error||!data){toast('Could not open the file.');return;}
   window.open(data.signedUrl,'_blank','noopener');
@@ -245,8 +255,8 @@ function nextAction(a){
   const b=d.bdd||{},t=d.termSheet||{},dd=d.dd||{},ss=d.ssha||{};
   switch(r.stage){
     case 'screening':return 'Check eligibility, then select or reject';
-    case 'detailed':return mailPending(a)?'Send the selection email to the applicant':'Awaiting detailed application from the startup';
-    case 'detailed_review':return 'Review the detailed application';
+    case 'detailed':return mailPending(a)?'Send the selection email to the applicant':'Awaiting the detailed application from the startup';
+    case 'detailed_review':return 'Review the detailed application, then send to BDD or reject';
     case 'bdd':return !b.sharedOn?'Share referral with BDD partner':!b.imReceivedOn?'Awaiting IM from BDD partner':'Send IM to Investment Committee';
     case 'ic':return 'IC decision pending';
     case 'psc':return 'PSC decision pending';
@@ -269,6 +279,88 @@ function preserve(fn){
 }
 function renderAll(){preserve(()=>{renderMain();renderDrawer();});}
 
+/* ---------- audit trail (admins only) ---------- */
+const AUD_PAGE=100;
+const AUD_CATS=[['','All activity'],['screening.','Screening decisions'],['stage.','Stage moves'],['application.','Submitted, closed, reopened'],['detailed.','Detailed application'],['record.','Edits to step records'],['document.','Documents'],['email.','Emails to applicants'],['staff.','Team access']];
+const AUD_ACT={
+  'application.submitted':['Application submitted','var(--p1)'],'detailed.submitted':['Detailed form submitted','var(--p1)'],
+  'screening.selected':['Screening: selected','var(--ok)'],'screening.rejected':['Screening: rejected','var(--danger)'],
+  'stage.moved':['Stage moved','var(--p2)'],'application.closed':['Closed','var(--danger)'],'application.reopened':['Reopened','var(--warn)'],
+  'record.edited':['Record edited','var(--accent)'],'document.attached':['Document attached','var(--p3)'],'document.removed':['Document removed','var(--danger)'],'document.viewed':['Document opened','var(--muted)'],
+  'email.sent':['Email sent','var(--p1)'],'staff.added':['Team: added','var(--warn)'],'staff.role_changed':['Team: role changed','var(--warn)'],'staff.removed':['Team: removed','var(--danger)']
+};
+const AUD_ROLE={admin:'Admin',reviewer:'Fund team',applicant:'Applicant',system:'System'};
+const FIELD_LABELS={'screening.certVerified':'Certificates verified','screening.equityVerified':'Equity verified','screening.controlVerified':'Control verified','screening.startupVerified':'Startup definition verified','screening.dupChecked':'Duplicate check','screening.notes':'Screening notes',
+  'detailedReview.notes':'Detailed review notes','bdd.partner':'BDD partner','bdd.sharedOn':'Shared with BDD on','bdd.dueOn':'IM due on','bdd.imReceivedOn':'IM received on','bdd.recommendedAmount':'Funding recommended','bdd.observations':'BDD observations',
+  'ic.meetingDate':'IC meeting date','ic.discussedWithStartup':'IC discussed with startup','ic.remarks':'IC remarks','ic.decision':'IC decision',
+  'psc.meetingDate':'PSC meeting date','psc.approvedAmount':'PSC sanctioned amount','psc.discussedWithStartup':'PSC discussed with startup','psc.remarks':'PSC remarks','psc.decision':'PSC decision',
+  'termSheet.partner':'Term sheet partner','termSheet.preparedOn':'Term sheet received on','termSheet.sharedOn':'Term sheet shared on','termSheet.respondedOn':'Startup responded on','termSheet.response':'Term sheet response','termSheet.notes':'Term sheet notes',
+  'dd.partner':'LDD/FDD partner','dd.startedOn':'LDD/FDD started on','dd.lddStatus':'LDD status','dd.fddStatus':'FDD status','dd.findings':'DD findings',
+  'ssha.sharedOn':'SSHA shared on','ssha.signedOn':'SSHA signed on','ssha.docsComplete':'Documentation complete','ssha.notes':'SSHA notes',
+  'release.amount':'Amount released','release.date':'Release date','release.reference':'Release reference','release.notes':'Release notes'};
+const fieldLabel=p=>FIELD_LABELS[p]||p;
+let aud={rows:[],team:[],f:{actor:'',cat:'',from:'',to:'',q:''},busy:false,more:false,err:'',loaded:false};
+let audTimer=null;
+function istTime(v){return v?new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Never';}
+function isAdmin(){return !!(staff&&staff.role==='admin');}
+async function loadAudit(reset){
+  if(!sb||!isAdmin()||aud.busy)return;
+  aud.busy=true;aud.err='';if(reset){aud.rows=[];aud.more=false;}preserve(renderMain);
+  const from=aud.rows.length,f=aud.f;
+  let q=sb.from('audit_log').select('*').order('at',{ascending:false}).range(from,from+AUD_PAGE-1);
+  if(f.actor==='system')q=q.is('actor_id',null);else if(f.actor==='applicants')q=q.eq('actor_role','applicant');else if(f.actor)q=q.eq('actor_id',f.actor);
+  if(f.cat)q=q.like('action',f.cat+'%');
+  if(f.from)q=q.gte('at',f.from+'T00:00:00+05:30');
+  if(f.to)q=q.lte('at',f.to+'T23:59:59.999+05:30');
+  const t=(f.q||'').replace(/[,()%*\\]/g,' ').trim();
+  if(t)q=q.or(`summary.ilike.%${t}%,app_no.ilike.%${t}%,startup.ilike.%${t}%`);
+  const {data,error}=await q;
+  aud.busy=false;
+  if(error)aud.err='Could not load the audit trail. Try again.';
+  else{aud.rows=aud.rows.concat(data||[]);aud.more=(data||[]).length===AUD_PAGE;aud.loaded=true;}
+  preserve(renderMain);
+}
+async function loadTeam(){if(!isAdmin())return;const {data}=await sb.rpc('audit_team');aud.team=data||[];preserve(renderMain);}
+function enterAudit(){ui.view='audit';ui.openId=null;renderAll();if(!aud.loaded)loadAudit(true);loadTeam();}
+function audRow(r){
+  const meta=AUD_ACT[r.action]||[r.action,'var(--muted)'];const d=r.details||{};
+  const ch=Array.isArray(d.changes)?d.changes:null;
+  let extra='';
+  if(ch&&ch.length)extra=`<details><summary>${ch.length} change${ch.length>1?'s':''}</summary><ul class="chg">${ch.map(c=>`<li><b>${esc(fieldLabel(c.field))}</b>: ${c.from?esc(c.from):'<i>empty</i>'} → ${c.to?esc(c.to):'<i>empty</i>'}</li>`).join('')}</ul></details>`;
+  else if(d.note||d.reason)extra=`<div class="hint">${esc(d.note||d.reason)}</div>`;
+  const app=r.app_no?`<button type="button" class="linklike mono" data-openapp="${esc(r.application_id||'')}">${esc(r.app_no)}</button><div class="hint">${esc(r.startup||'')}</div>`:'<span class="hint">—</span>';
+  return `<tr><td class="nowrap"><time>${esc(istTime(r.at))}</time></td>
+    <td><b>${esc(r.actor_name||'—')}</b><div class="hint">${esc(AUD_ROLE[r.actor_role]||r.actor_role)}${r.actor_email?' · '+esc(r.actor_email):''}</div></td>
+    <td><span class="pill" style="--pc:${meta[1]}">${esc(meta[0])}</span><div style="margin-top:4px">${esc(r.summary)}</div>${extra}</td><td>${app}</td></tr>`;
+}
+function auditView(){
+  const f=aud.f;
+  const people=(aud.team||[]).map(t=>`<option value="${esc(t.user_id)}" ${f.actor===t.user_id?'selected':''}>${esc(t.full_name||t.email)}</option>`).join('');
+  const team=(aud.team||[]).length?`<div class="card"><div class="card-h">Fund-team logins</div><div class="tbl-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Last signed in</th><th style="text-align:right">Actions, last 30 days</th></tr></thead><tbody>
+    ${aud.team.map(t=>`<tr><td><b>${esc(t.full_name||'—')}</b><div class="hint">${esc(t.email)}</div></td><td>${t.role==='admin'?'Admin':'Fund team'}</td><td>${esc(istTime(t.last_sign_in_at))}</td><td class="num">${t.actions_30d}</td></tr>`).join('')}</tbody></table></div></div>`:'';
+  const rows=aud.rows.map(audRow).join('');
+  return `<section aria-label="Audit trail"><div class="list-h"><h2>Audit trail <span class="mono" style="color:var(--faint);font-weight:400">${aud.rows.length}${aud.more?'+':''}</span></h2>
+      <div class="top-actions"><button class="btn btn-sm" data-act="aud-refresh">Refresh</button><button class="btn btn-sm" data-act="aud-csv" ${aud.rows.length?'':'disabled'}>Download CSV</button></div></div>
+    ${team}
+    <div class="card aud-filters" style="margin:12px 0"><label class="f"><span>Who</span><select id="aud-actor" data-aud="actor"><option value="">Everyone</option>${people}<option value="applicants" ${f.actor==='applicants'?'selected':''}>Applicants</option><option value="system" ${f.actor==='system'?'selected':''}>System (no signed-in user)</option></select></label>
+      <label class="f"><span>What</span><select id="aud-cat" data-aud="cat">${AUD_CATS.map(([k,l])=>`<option value="${esc(k)}" ${f.cat===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="f"><span>From</span><input type="date" id="aud-from" data-aud="from" value="${esc(f.from)}"></label>
+      <label class="f"><span>To</span><input type="date" id="aud-to" data-aud="to" value="${esc(f.to)}"></label>
+      <label class="f wide"><span>Search</span><input type="search" id="aud-q" data-aud="q" placeholder="Application number, startup or words in the entry" value="${esc(f.q)}"></label></div>
+    <div class="list" style="padding:0">${aud.err?`<div class="empty">${esc(aud.err)}</div>`:!aud.loaded&&aud.busy?'<div class="empty">Loading…</div>':!aud.rows.length?'<div class="empty">No entries match these filters.</div>'
+      :`<div class="tbl-wrap"><table class="aud"><thead><tr><th>When (IST)</th><th>Who</th><th>What</th><th>Application</th></tr></thead><tbody>${rows}</tbody></table></div>`}</div>
+    ${aud.more?`<div style="margin-top:12px;text-align:center"><button class="btn" data-act="aud-more" ${aud.busy?'disabled':''}>${aud.busy?'Loading…':'Load older entries'}</button></div>`:''}
+    <p class="hint" style="margin-top:10px">Entries are written by the database when something changes, so they cannot be edited or deleted from this portal. Changes made directly in the Supabase dashboard appear as "System (no signed-in user)". The CSV contains the entries loaded on this page.</p></section>`;
+}
+function auditCsv(){
+  const cell=v=>{const s=String(v==null?'':v);return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+  const head=['When (IST)','Who','Role','Email','Action','Entry','Application no.','Startup','Details'];
+  const lines=aud.rows.map(r=>{const d=r.details||{};const det=Array.isArray(d.changes)?d.changes.map(c=>fieldLabel(c.field)+': '+(c.from||'empty')+' -> '+(c.to||'empty')).join('; '):(d.note||d.reason||'');
+    return [istTime(r.at),r.actor_name,AUD_ROLE[r.actor_role]||r.actor_role,r.actor_email,(AUD_ACT[r.action]||[r.action])[0],r.summary,r.app_no,r.startup,det].map(cell).join(',');});
+  const blob=new Blob(['﻿'+[head.map(cell).join(','),...lines].join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='audit-trail-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+
 /* ---------- main ---------- */
 function matches(a){
   const r=R(a);
@@ -290,12 +382,17 @@ function header(){
     ${staff?`<input class="search" id="q" type="search" placeholder="Search startup, app no., founder" value="${esc(ui.q)}" aria-label="Search applications"><button class="btn btn-sm" data-act="refresh">Refresh</button>`:''}
     ${user?'<button class="btn btn-sm btn-quiet" data-act="signout">Sign out</button>':''}</div></header>`;
 }
+function viewTabs(){
+  if(!isAdmin())return '';
+  return `<div class="views" role="tablist"><button class="view ${ui.view!=='audit'?'on':''}" data-view="pipeline" role="tab" aria-selected="${ui.view!=='audit'}">Applications</button><button class="view ${ui.view==='audit'?'on':''}" data-view="audit" role="tab" aria-selected="${ui.view==='audit'}">Audit trail</button></div>`;
+}
 function renderMain(){
   const m=$('main');
   if(!sb){m.innerHTML=header()+`<div class="state"><h2>Not configured</h2><p>Add the Supabase URL and anon key to config.js.</p></div>`;return;}
   if(!user){m.innerHTML=header()+authView();return;}
   if(staff===null){m.innerHTML=header()+`<div class="state">Checking access…</div>`;return;}
   if(staff===false){m.innerHTML=header()+`<div class="state"><h2>No access</h2><p>${esc(user.email)} is not on the StartupTN fund team list. Ask an admin to add you, then sign in again.</p></div>`;return;}
+  if(ui.view==='audit'&&isAdmin()){m.innerHTML=header()+viewTabs()+auditView();return;}
   const active=apps.filter(a=>R(a).status==='active');
   const count=k=>active.filter(a=>R(a).stage===k).length;
   const out=k=>apps.filter(a=>R(a).status===k).length;
@@ -317,7 +414,7 @@ function renderMain(){
     const d=days(r.stage_since);
     return `<button class="row" data-open="${esc(a.id)}"><div style="min-width:0"><div class="r-name">${esc(a.legal_name||'Untitled')}</div><div class="r-sub"><span class="mono">${esc(a.app_no)}</span>${a.district?' · '+esc(a.district):''}${a.sector?' · '+esc(a.sector):''}</div></div>
       <div>${pill}</div><div class="r-next">${esc(nextAction(a))}</div><div class="r-days mono ${!closed&&d>=LATE_DAYS?'late':''}">${closed?'—':d+'d'}</div><div class="r-upd">${fmtDate(r.updated_at)}</div></button>`;}).join('');
-  m.innerHTML=header()+`<section class="flow" aria-label="Applications by SOP step">${flow}</section>${outs}
+  m.innerHTML=header()+viewTabs()+`<section class="flow" aria-label="Applications by SOP step">${flow}</section>${outs}
     <section><div class="list-h"><h2>${esc(filterLabel())} <span class="mono" style="color:var(--faint);font-weight:400">${rows.length}</span></h2>${ui.filter!=='active'?'<button class="btn btn-sm btn-quiet" data-filter="active">Show all active</button>':''}</div>
     <div class="list">${list}</div><p class="hint" style="margin-top:10px">Days in step turn amber after ${LATE_DAYS} days. IC and PSC can reject an application at any stage.</p></section>`;
 }
@@ -332,14 +429,17 @@ function authView(){
 }
 
 /* ---------- application (read-only) ---------- */
-function fileLink(path,name,size){return `<button type="button" class="linklike" data-file="${esc(path)}">${esc(name||'Open file')}</button>${size?` <span class="hint">${kb(size)}</span>`:''}`;}
+function fileLink(path,name,size){return `<button type="button" class="linklike" data-file="${esc(path)}" data-fname="${esc(name||'')}">${esc(name||'Open file')}</button>${size?` <span class="hint">${kb(size)}</span>`:''}`;}
 function appView(a){
   const e=equity(a);const kv=(k,v)=>`<dt>${k}</dt><dd>${v==null||v===''?'—':v}</dd>`;const t=v=>esc(v);
   const fund=(a.funds_raised||[]).map(x=>`<tr><td>${t(x.source)}</td><td>${t(x.instrument)}</td><td class="num">${inr(x.amount)}</td><td>${t(x.year)}</td></tr>`).join('');
   const util=(a.utilisation||[]).map(x=>`<tr><td>${t(x.head)}</td><td class="num">${inr(x.amount)}</td></tr>`).join('');
   const ms=(a.milestones||[]).map(x=>`<tr><td>${t(x.milestone)}</td><td>${t(x.month)}</td></tr>`).join('');
   const docs=(a.documents||[]).filter(d=>!d.uploaded_by_staff);
+  const legacyBiz=[a.problem,a.solution,a.business_model,a.revenue_model,a.target_customers,a.competitors,a.usp,a.scalability,a.traction].some(Boolean);
+  const legacyFin=(a.revenue_history||[]).length||a.monthly_revenue||a.existing_loans||a.fulltime_employees||a.key_team||fund;
   return `
+  ${detailedView(a)}
   <div class="card"><div class="card-h">Eligibility (as declared)</div>
     <div class="elig"><span class="pill" style="--pc:${e.scst>51?'var(--ok)':'var(--danger)'}">SC/ST equity ${e.scst}%</span>
       <span class="pill" style="--pc:${e.ctrl?'var(--ok)':'var(--danger)'}">${e.ctrl?'Control with SC/ST founder':'Control not with SC/ST founder'}</span>
@@ -353,19 +453,45 @@ function appView(a){
     ${kv('Incorporated',fmtDate(a.incorporation_date))}${kv('Address',t(a.address)+(a.pincode?' – '+t(a.pincode):''))}${kv('District',t(a.district))}
     ${kv('DPIIT no.',t(a.dpiit_no))}${kv('StartupTN ID',t(a.startuptn_id))}${kv('GSTIN',t(a.gstin))}${kv('Website',t(a.website))}${kv('Sector',t(a.sector))}${kv('Stage (self-declared)',t(stageLabel(a.stage)))}
     ${kv('Applicant',t(a.applicant_name))}${kv('Mobile',t(a.mobile))}${kv('Applicant email',t(a.applicant_email))}${kv('Financial year',t(a.fy))}${kv('Submitted',fmtDate(a.submitted_at))}</dl></div>
-  <div class="card"><div class="card-h">Business</div><dl class="kv">
+  ${legacyBiz?`<div class="card"><div class="card-h">Business</div><dl class="kv">
     ${kv('Problem',t(a.problem))}${kv('Solution',t(a.solution))}${kv('Business model',t(a.business_model))}${kv('Revenue model',t(a.revenue_model))}
-    ${kv('Target customers',t(a.target_customers))}${kv('Competitors',t(a.competitors))}${kv('Differentiation',t(a.usp))}${kv('Market & scalability',t(a.scalability))}${kv('Traction',t(a.traction))}</dl></div>
-  <div class="card"><div class="card-h">Financials & team</div><dl class="kv">
+    ${kv('Target customers',t(a.target_customers))}${kv('Competitors',t(a.competitors))}${kv('Differentiation',t(a.usp))}${kv('Market & scalability',t(a.scalability))}${kv('Traction',t(a.traction))}</dl></div>`:''}
+  ${legacyFin?`<div class="card"><div class="card-h">Financials & team</div><dl class="kv">
     ${(a.revenue_history||[]).map(r=>kv('Revenue FY '+t(r.fy),inr(r.revenue))).join('')}${kv('Monthly revenue now',inr(a.monthly_revenue))}
     ${kv('Existing loans',t(a.existing_loans))}${kv('Full-time employees',t(a.fulltime_employees))}${kv('Key team',t(a.key_team))}</dl>
-    ${fund?`<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Funds raised from</th><th>Type</th><th style="text-align:right">Amount</th><th>Year</th></tr></thead><tbody>${fund}</tbody></table></div>`:''}</div>
-  <div class="card"><div class="card-h">Funding ask</div><dl class="kv">${kv('Requested',`<b class="mono">${inr(a.ask_amount)}</b>`)}</dl>
+    ${fund?`<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Funds raised from</th><th>Type</th><th style="text-align:right">Amount</th><th>Year</th></tr></thead><tbody>${fund}</tbody></table></div>`:''}</div>`:''}
+  <div class="card"><div class="card-h">Funding ask (first application)</div><dl class="kv">${kv('Requested',`<b class="mono">${inr(a.ask_amount)}</b>`)}</dl>
     ${util?`<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Use of funds</th><th style="text-align:right">Amount</th></tr></thead><tbody>${util}</tbody></table></div>`:''}
     ${ms?`<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Milestone</th><th>Target</th></tr></thead><tbody>${ms}</tbody></table></div>`:''}</div>
   <div class="card"><div class="card-h">Documents from the startup</div>
     ${docs.length?`<div class="tbl-wrap"><table><tbody>${docs.map(d=>`<tr><td>${esc(DOC_LABELS[d.kind]||d.kind)}</td><td>${fileLink(d.path,d.file_name,d.size_bytes)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">No documents.</p>'}
     <p class="hint" style="margin:10px 0 0">Declarations and consent given on ${fmtDate(a.consent_at)}.</p></div>`;
+}
+
+function detailedView(a){
+  const d=a.detailed;
+  if(!d||d.status!=='submitted')return `<div class="card"><div class="card-h">Detailed application</div><p class="hint" style="margin:0">${a.screening_result==='selected'?'Not submitted yet. It appears here as soon as the startup submits it.':'Not requested. The detailed application opens only for startups selected at screening.'}</p></div>`;
+  const t=v=>esc(v);const yn=v=>v===true?'Yes':v===false?'No':'—';const kv=(k,v)=>`<dt>${k}</dt><dd>${v==null||v===''?'—':v}</dd>`;const tx=v=>v?`<span class="ans">${esc(v)}</span>`:'';
+  const emp=(Number(d.emp_male)||0)+(Number(d.emp_female)||0)+(Number(d.emp_trans)||0);
+  const use=(d.fund_use||[]).map(r=>`<tr><td>${t(r.head)}</td><td class="num">${inr(r.amount)}</td><td class="num">${Number(d.funding_required)>0?Math.round(Number(r.amount)/Number(d.funding_required)*1000)/10+'%':'—'}</td></tr>`).join('');
+  const dp=(a.documents||[]).filter(x=>x.kind==='dpiit_certificate'&&!x.uploaded_by_staff).map(x=>fileLink(x.path,x.file_name,x.size_bytes)).join(' ');
+  return `<div class="card"><div class="card-h"><span>Detailed application</span><span class="hint" style="text-transform:none;letter-spacing:0">Submitted ${fmtDate(d.submitted_at)}</span></div>
+    <div class="eyebrow" style="margin-bottom:8px">Founders and product</div><dl class="kv">
+    ${kv('Woman founder or co-founder',yn(d.woman_founder)+(d.woman_founder&&d.woman_founder_details?' · '+t(d.woman_founder_details):''))}
+    ${kv('DPIIT registered',yn(d.dpiit)+(dp?' · '+dp:''))}
+    ${kv('Founder profile',tx(d.founder_profile))}${kv('Product or service',tx(d.product_description))}</dl>
+    <div class="eyebrow" style="margin:16px 0 8px">Finances and team</div><dl class="kv">
+    ${kv('Revenue, previous FY',inr(d.revenue_prev_fy))}${kv('Expenditure, previous FY',inr(d.expenditure_prev_fy))}
+    ${kv('Employees',emp+' (male '+t(d.emp_male)+', female '+t(d.emp_female)+', transgender '+t(d.emp_trans)+')')}
+    ${kv('Founders\' initial investment',inr(d.initial_investment))}
+    ${kv('Earlier government support',yn(d.govt_support)+(d.govt_support&&d.govt_support_details?'\n'+t(d.govt_support_details):''))}</dl>
+    <div class="eyebrow" style="margin:16px 0 8px">Go-to-market</div><dl class="kv">
+    ${kv('Strategy',tx(d.gtm_strategy))}${kv('Target customers',tx(d.target_customers))}${kv('Channels used today',tx(d.lead_channels))}
+    ${kv('Customers',t(d.customers_total)+' total, '+t(d.customers_paying)+' paying'+(d.customers_other?'\n'+t(d.customers_other):''))}
+    ${kv('Market demand and validation',tx(d.market_demand))}${kv('18-month acquisition plan',tx(d.acquisition_plan))}${kv('Customer feedback',tx(d.customer_feedback))}</dl>
+    <div class="eyebrow" style="margin:16px 0 8px">Fund requirement</div><dl class="kv">
+    ${kv('Funding required (18 months)',`<b class="mono">${inr(d.funding_required)}</b>`)}${kv('Current stage',t(d.current_stage))}${kv('Milestones',tx(d.milestones))}${kv('Additional information',tx(d.additional_info))}</dl>
+    ${use?`<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Use of funds</th><th style="text-align:right">Amount</th><th style="text-align:right">Share</th></tr></thead><tbody>${use}</tbody></table></div>`:''}</div>`;
 }
 
 /* ---------- workflow fields (write to reviews.data) ---------- */
@@ -387,9 +513,10 @@ function headerLines(a){
 function bddPacket(a){
   const d=D(a);
   const L=['TN SC/ST STARTUP FUND — REFERRAL FOR BUSINESS DUE DILIGENCE','',...headerLines(a),'',
-    'FROM THE APPLICATION',`Problem: ${a.problem||'—'}`,`Solution: ${a.solution||'—'}`,`Business model: ${a.business_model||'—'}`,`Revenue model: ${a.revenue_model||'—'}`,`Traction: ${a.traction||'—'}`,
-    ...(a.revenue_history||[]).filter(r=>r.revenue!=null).map(r=>`Revenue FY ${r.fy}: ${inr(r.revenue)}`),
-    `Funding requested: ${inr(a.ask_amount)}`,...(a.utilisation||[]).map(u=>`  ${u.head}: ${inr(u.amount)}`),'',
+    'FROM THE APPLICATION',...(a.detailed&&a.detailed.status==='submitted'?[`Product or service: ${a.detailed.product_description||'—'}`,`Founder profile: ${a.detailed.founder_profile||'—'}`,`Current stage: ${a.detailed.current_stage||'—'}`,
+      `Revenue (previous FY): ${inr(a.detailed.revenue_prev_fy)}  Expenditure: ${inr(a.detailed.expenditure_prev_fy)}`,`Customers: ${a.detailed.customers_total} total, ${a.detailed.customers_paying} paying`,
+      `Funding required (18 months): ${inr(a.detailed.funding_required)}`,...(a.detailed.fund_use||[]).map(u=>`  ${u.head}: ${inr(u.amount)}`),`Milestones: ${a.detailed.milestones||'—'}`]
+      :[`Problem: ${a.problem||'—'}`,`Solution: ${a.solution||'—'}`,`Business model: ${a.business_model||'—'}`,`Funding requested: ${inr(a.ask_amount)}`]),'',
     'SCREENING (StartupTN)',`Eligibility verified: ${get(d,'screening.equityVerified')&&get(d,'screening.controlVerified')&&get(d,'screening.certVerified')?'yes':'see notes'}`];
   L.push('','Documents (pitch deck, incorporation certificate, cap table, financials) are shared separately.','','REQUESTED','Investment Memorandum with observations and scope for funding, for the Investment Committee.');
   if(get(d,'bdd.dueOn'))L.push(`Please submit by ${fmtDate(get(d,'bdd.dueOn'))}.`);
@@ -426,8 +553,8 @@ function stepBody(a,key){
         ${fCheck(a,'screening.startupVerified','Meets the definition of a startup and the registration requirement')}
         ${fCheck(a,'screening.dupChecked','Checked for duplicate applications')}</div>
         <div class="grid">${fArea(a,'screening.notes','Internal notes (not shared with the applicant)')}</div>`;}
-    case 'detailed':return `<p class="hint" style="margin:0">${mailPending(a)?'The startup has been selected but has not been told yet. Use <b>Send email</b> above so they can complete the detailed application.':'The startup has been emailed and can now complete the detailed application by signing in with the same email.'}</p>`;
-    case 'detailed_review':return `<div class="grid">${fArea(a,'detailedReview.notes','Review notes')}</div>`;
+    case 'detailed':return `<p class="hint" style="margin:0">${mailPending(a)?'The startup has been selected but has not been told yet. Use <b>Send email</b> above. The detailed form opens for them after the email is sent.':'The startup has been emailed. It can fill in the detailed application by signing in at the application page with the same email. This step completes by itself when the startup submits the form.'}</p>`;
+    case 'detailed_review':return `<p class="hint" style="margin:0">The startup submitted its detailed application on ${fmtDate(a.detailed&&a.detailed.submitted_at)}. Read it in the <b>Application</b> tab, then record your review.</p><div class="grid">${fArea(a,'detailedReview.notes','Review notes')}</div>`;
     case 'bdd':return `<div class="grid">${fText(a,'bdd.partner','BDD partner')}${fText(a,'bdd.sharedOn','Shared with partner on',{type:'date'})}
         ${fText(a,'bdd.dueOn','IM due on',{type:'date'})}${fText(a,'bdd.imReceivedOn','IM received on',{type:'date'})}
         ${packetBox(a,'bdd','Referral packet for the BDD partner')}${fFile(a,'im','Investment Memorandum from BDD partner')}
@@ -454,7 +581,7 @@ function stepActions(a,key){
   switch(key){
     case 'screening':{const v=d.screening||{};const all=v.certVerified&&v.equityVerified&&v.controlVerified&&v.startupVerified&&v.dupChecked;
       return [A('sc_select','Select for the detailed application','btn-primary',all,'Tick all five checks to select.'),A('sc_reject','Reject','btn-danger',true)];}
-    case 'detailed':return [A('d_received','Detailed application received — move to review','btn',true)];
+    case 'detailed':return [];
     case 'detailed_review':return [A('dr_bdd','Approve — send to BDD','btn-primary',true),A('dr_reject','Reject','btn-danger',true)];
     case 'bdd':return [A('b_ic','Send IM to Investment Committee','btn-primary',!!b.imReceivedOn,'Enter the date the IM was received.')];
     case 'ic':return [A('ic_psc','Recommend to PSC','btn-primary',!!ic.meetingDate,'Enter the IC meeting date.'),A('ic_reject','Reject','btn-danger',true)];
@@ -489,7 +616,7 @@ function stepSummary(a,key,state){
   if(state!=='done')return '';
   switch(key){
     case 'screening':return 'Selected '+fmtDate(a.screened_at);
-    case 'detailed':return 'Received';
+    case 'detailed':return 'Received '+fmtDate(a.detailed&&a.detailed.submitted_at);
     case 'detailed_review':return 'Approved for BDD';
     case 'bdd':return g('bdd.imReceivedOn')?'IM received '+fmtDate(g('bdd.imReceivedOn')):'Done';
     case 'ic':return 'Recommended to PSC';
@@ -578,7 +705,6 @@ async function runAct(a,act,reason,body){
   switch(act){
     case 'sc_select':return screenRpc(a,'selected',reason);
     case 'sc_reject':return screenRpc(a,'rejected',reason);
-    case 'd_received':return moveTo(a,'detailed_review','Detailed application received');
     case 'dr_bdd':return moveTo(a,'bdd','Detailed application approved — sent to BDD');
     case 'dr_reject':return closeAs(a,'rejected',reason,'Rejected after detailed review: '+reason);
     case 'b_ic':return moveTo(a,'ic','IM sent to the Investment Committee');
@@ -620,17 +746,22 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('click',async e=>{
   if(e.target.id==='overlay'){closeDrawer();return;}
+  const vw=e.target.closest('[data-view]');if(vw){if(vw.dataset.view==='audit')enterAudit();else{ui.view='pipeline';renderAll();}return;}
+  const oa=e.target.closest('[data-openapp]');if(oa){const id=oa.dataset.openapp;if(byId(id)){ui.view='pipeline';ui.openId=id;ui.pending=null;ui.expanded={};ui.tab='workflow';log=[];logFor=null;renderAll();loadLog(id);}else toast('That application is not in the list (it may not be submitted).');return;}
   const f=e.target.closest('[data-filter]');if(f){ui.filter=f.dataset.filter;renderAll();return;}
   const o=e.target.closest('[data-open]');if(o){ui.openId=o.dataset.open;ui.pending=null;ui.expanded={};ui.tab='workflow';log=[];logFor=null;renderAll();loadLog(ui.openId);return;}
   const tg=e.target.closest('[data-toggle]');if(tg){const k=tg.dataset.toggle;ui.expanded[k]=!ui.expanded[k];renderAll();return;}
   const tb=e.target.closest('[data-tab]');if(tb){ui.tab=tb.dataset.tab;renderAll();return;}
-  const fl=e.target.closest('[data-file]');if(fl){openFile(fl.dataset.file);return;}
+  const fl=e.target.closest('[data-file]');if(fl){openFile(fl.dataset.file,fl.dataset.fname);return;}
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
   const act=b.dataset.act;const a=ui.openId&&byId(ui.openId);
   switch(act){
     case 'authback':authStep='email';authMsg='';renderAll();return;
     case 'signout':await sb.auth.signOut();return;
     case 'refresh':await loadAll();toast('Refreshed');return;
+    case 'aud-refresh':await loadAudit(true);loadTeam();return;
+    case 'aud-more':await loadAudit(false);return;
+    case 'aud-csv':auditCsv();return;
     case 'close':closeDrawer();return;
     case 'copy':if(a)copyPacket(a,b.dataset.kind);return;
     case 'send_mail':if(a)sendMail(a);return;
@@ -648,6 +779,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target;const a=ui.openId&&byId(ui.openId);
+  if(el.dataset.aud){if(el.dataset.aud==='q')return;aud.f[el.dataset.aud]=el.value;loadAudit(true);return;}
   if(el.dataset.sdoc&&a&&el.files&&el.files[0]){uploadStaffDoc(a,el.dataset.sdoc,el.files[0],el);return;}
   if(!el.dataset.path||!a)return;
   let v=el.type==='checkbox'?el.checked:el.value;if(el.dataset.num)v=v===''?null:Number(v);if(typeof v==='string')v=v.trim();
@@ -661,7 +793,10 @@ function requestRender(){if(pointerDown)renderWaiting=true;else renderAll();}
 document.addEventListener('pointerdown',()=>{pointerDown=true;},true);
 document.addEventListener('pointerup',()=>{pointerDown=false;if(renderWaiting){renderWaiting=false;setTimeout(renderAll,0);}},true);
 document.addEventListener('pointercancel',()=>{pointerDown=false;},true);
-document.addEventListener('input',e=>{if(e.target.id==='q'){ui.q=e.target.value;preserve(renderMain);}});
+document.addEventListener('input',e=>{
+  if(e.target.id==='q'){ui.q=e.target.value;preserve(renderMain);return;}
+  if(e.target.dataset&&e.target.dataset.aud==='q'){aud.f.q=e.target.value;clearTimeout(audTimer);audTimer=setTimeout(()=>loadAudit(true),400);}
+});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.openId)closeDrawer();});
 
 /* ---------- boot ---------- */
@@ -670,7 +805,7 @@ function boot(){
   sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);
   sb.auth.onAuthStateChange(async(evt,session)=>{
     const u=session&&session.user||null;if((u&&u.id)===(user&&user.id))return;
-    user=u;staff=null;apps=[];loaded=false;ui.openId=null;authStep='email';renderAll();
+    user=u;staff=null;apps=[];loaded=false;ui.openId=null;ui.view='pipeline';aud={rows:[],team:[],f:{actor:'',cat:'',from:'',to:'',q:''},busy:false,more:false,err:'',loaded:false};authStep='email';renderAll();
     if(!user)return;
     const {data}=await sb.from('staff').select('*').eq('user_id',user.id).maybeSingle();
     staff=data||false;renderAll();

@@ -101,7 +101,7 @@ const SECTIONS = [
   {id:'submit', title:'Review & submit', intro:'Check the list below. You can submit once every item is complete. After submitting you cannot edit the application.'}
 ];
 
-let sb=null, user=null, app=null, founders=[], docs=[], notices=[], sec=0;
+let sb=null, user=null, app=null, founders=[], docs=[], notices=[], sec=0, det=null, dsec=0;
 let authStep='email', authEmail='', authBusy=false, authMsg='';
 let saving=0, saveErr=false, lastSaved=null, submitErr='', submitting=false;
 
@@ -146,8 +146,15 @@ async function flushFounder(id){
   const p=fPatch[id];if(!p)return;delete fPatch[id];
   setSave(1);const {error}=await sb.from('founders').update(p).eq('id',id);setSave(-1,error);
 }
-async function flushAll(){clearTimeout(appTimer);await flushApp();await Promise.all(Object.keys(fPatch).map(id=>{clearTimeout(fTimers[id]);return flushFounder(id);}));}
-window.addEventListener('beforeunload',e=>{if(saving>0||Object.keys(appPatch).length||Object.keys(fPatch).length){e.preventDefault();e.returnValue='';}});
+const dPatch={};let dTimer=null;
+function queueDet(field,value){det[field]=value;dPatch[field]=value;clearTimeout(dTimer);dTimer=setTimeout(flushDet,600);refreshLive();}
+async function flushDet(){
+  const keys=Object.keys(dPatch);if(!keys.length||!det)return;
+  const patch={};keys.forEach(k=>{patch[k]=dPatch[k];delete dPatch[k];});
+  setSave(1);const {error}=await sb.from('detailed_applications').update(patch).eq('application_id',app.id);setSave(-1,error);
+}
+async function flushAll(){clearTimeout(appTimer);await flushApp();clearTimeout(dTimer);await flushDet();await Promise.all(Object.keys(fPatch).map(id=>{clearTimeout(fTimers[id]);return flushFounder(id);}));}
+window.addEventListener('beforeunload',e=>{if(saving>0||Object.keys(appPatch).length||Object.keys(fPatch).length||Object.keys(dPatch).length){e.preventDefault();e.returnValue='';}});
 
 /* ---------- rules (mirror submit_application in schema.sql) ---------- */
 function equity(){
@@ -274,8 +281,180 @@ function sSubmit(){
 }
 const BODY=[sStartup,sFounders,sAsk,sDocs,sSubmit];
 
+/* ======================= DETAILED APPLICATION (second level) =======================
+   Opens for a startup after StartupTN has selected it at screening and emailed it. */
+const STAGES=['Idea','Prototype','MVP','Market entry','Early revenue','Growth'];
+const DSECTIONS=[
+  {id:'about', title:'Founders & product', intro:'Tell us about the founding team and what the startup offers. Your community certificates and incorporation documents are already with us from the first application.'},
+  {id:'finance', title:'Finances & team', intro:'Figures for the previous financial year, your team and the money invested so far. All amounts are in rupees (₹); enter 0 where there is none.'},
+  {id:'market', title:'Go-to-market', intro:'How you reach customers today and how you plan to grow over the next 18 months.'},
+  {id:'funds', title:'Fund requirement', intro:'What you need over the next 18 months and how you will use it.'},
+  {id:'dsubmit', title:'Review & submit', intro:'Check the list below. You can submit once every item is complete. After submitting you cannot edit the detailed application.'}
+];
+function inDetailed(){return !!(app&&app.status==='submitted'&&det&&det.status==='draft');}
+function isTold(){return !!(app&&app.screening_result&&app.screened_at&&notices.some(n=>n.kind==='screening'&&n.sent_at>=app.screened_at));}
+function ynv(v){return v===true?'yes':v===false?'no':'';}
+function DF(field,label,o={}){
+  const v=det[field];const req=o.req===false?'':' <span class="req" aria-hidden="true">*</span>';
+  const hint=o.hint?`<small>${esc(o.hint)}</small>`:'';const attrs=`id="d-${field}" data-d="${field}" ${o.req===false?'':'aria-required="true"'}`;
+  const cls=`f ${o.wide?'wide':''}`;
+  if(o.type==='area')return `<label class="${cls} wide"><span>${label}${req}</span><textarea ${attrs} maxlength="6000" ${o.ph?`placeholder="${esc(o.ph)}"`:''}>${esc(v||'')}</textarea>${hint}</label>`;
+  if(o.type==='select')return `<label class="${cls}"><span>${label}${req}</span><select ${attrs}><option value="">Select</option>${o.opts.map(x=>`<option value="${esc(x)}" ${v===x?'selected':''}>${esc(x)}</option>`).join('')}</select>${hint}</label>`;
+  if(o.type==='yn')return `<label class="${cls}"><span>${label}${req}</span><select ${attrs} data-yn="1"><option value="">Select</option><option value="yes" ${v===true?'selected':''}>Yes</option><option value="no" ${v===false?'selected':''}>No</option></select>${hint}</label>`;
+  if(o.type==='number')return `<label class="${cls}"><span>${label}${req}</span><input ${attrs} type="number" min="0" step="1" inputmode="numeric" data-num="1" class="mono" value="${esc(v==null?'':v)}">${hint}</label>`;
+  return `<label class="${cls}"><span>${label}${req}</span><input ${attrs} type="text" value="${esc(v==null?'':v)}">${hint}</label>`;
+}
+function empTotal(){return (Number(det.emp_male)||0)+(Number(det.emp_female)||0)+(Number(det.emp_trans)||0);}
+function fundSum(){return (det.fund_use||[]).reduce((s,r)=>s+(Number(r.amount)||0),0);}
+function pctOf(amount){const t=Number(det.funding_required)||0;return t>0&&amount>0?Math.round(amount/t*1000)/10:0;}
+
+function dAbout(){
+  const dp=docs.filter(x=>x.kind==='dpiit_certificate');
+  return `<div class="card grid">
+    ${DF('woman_founder','Does your startup have a woman founder or co-founder?',{type:'yn'})}
+    ${det.woman_founder?DF('woman_founder_details','Her name and her percentage of equity in the company',{type:'area',ph:'For example: Selvi, 20%'}):''}
+    ${DF('dpiit','Is your startup registered with DPIIT?',{type:'yn'})}
+    ${det.dpiit?fileBox('DPIIT certificate',dp,'data-doc="dpiit_certificate"',{req:true,del:x=>`data-rmdoc="${x.id}"`,hint:'PDF, JPG or PNG.'}):''}
+    ${DF('founder_profile','Brief profile of the founder(s) and co-founder(s)',{type:'area',hint:'Educational qualifications, professional experience, relevant skills, areas of expertise and entrepreneurial experience for running this startup.'})}
+    ${DF('product_description','Describe your startup\'s product or service',{type:'area',hint:'Key features, the problems it solves and the value to customers. If you have more than one product or service, describe each.'})}
+  </div>`;
+}
+function dFinance(){
+  return `<div class="card grid">
+    ${DF('revenue_prev_fy','Total revenue (sales) in the previous financial year (₹)',{type:'number',hint:'For example 2500000 for ₹25,00,000'})}
+    ${DF('expenditure_prev_fy','Total expenditure in the previous financial year (₹)',{type:'number',hint:'For example 1800000 for ₹18,00,000'})}
+    <div class="wide"><div class="eyebrow" style="margin-bottom:8px">Employees working in the startup now</div>
+      <div class="grid grid-3">${DF('emp_male','Male',{type:'number'})}${DF('emp_female','Female',{type:'number'})}${DF('emp_trans','Transgender',{type:'number'})}</div>
+      <div class="sum-line" style="margin-top:10px"><span>Total employees</span><b id="emp-total">${empTotal()}</b></div></div>
+    ${DF('initial_investment','Total initial investment made by the founders to set up the startup (₹)',{type:'number'})}
+    ${DF('govt_support','Have you received any grant, subsidy or other financial assistance under a Central or State Government scheme?',{type:'yn'})}
+    ${det.govt_support?DF('govt_support_details','Scheme name, government department or agency, and total amount received',{type:'area'}):''}
+  </div>`;
+}
+function dMarket(){
+  return `<div class="card grid">
+    ${DF('gtm_strategy','Your strategy for introducing the product or service to the market and reaching customers',{type:'area',hint:'For example: social media, digital advertising, direct sales and partnerships, distributor and dealer networks, demonstrations and trade exhibitions.'})}
+    ${DF('target_customers','Who are your target customers and which market segments do you focus on?',{type:'area',hint:'For example: SMEs, individual consumers, corporates, government departments, retailers and distributors, educational or healthcare institutions.'})}
+    ${DF('lead_channels','What channels or methods do you currently use to find and win new customers?',{type:'area',hint:'For example: website and mobile apps, social media, online marketplaces, direct sales teams, referrals, industry events, partnerships.'})}
+    ${DF('customers_total','Customers acquired so far',{type:'number'})}
+    ${DF('customers_paying','Of these, paying customers',{type:'number'})}
+    ${DF('customers_other','Other customer details (optional)',{type:'area',req:false,ph:'Free trial users, active customers, business or institutional customers'})}
+    ${DF('market_demand','Current market demand for your product or service, and how you have validated it',{type:'area',hint:'For example: enquiries received, market research, competitor analysis, pre-orders, letters of intent or purchase orders.'})}
+    ${DF('acquisition_plan','Customer acquisition target for the next 18 months and the strategies to reach it',{type:'area',hint:'For example: current customers 500, target 2,000; 5 new cities; new product launch; partnerships; digital marketing.'})}
+    ${DF('customer_feedback','Feedback from customers, and your evidence of customer satisfaction',{type:'area',hint:'For example: reviews, testimonials, repeat purchase rate, retention, satisfaction surveys, referrals.'})}
+  </div>`;
+}
+function fundRows(){
+  const rows=det.fund_use||[];
+  return rows.map((r,i)=>`<div class="rep-row" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) 70px 34px">
+      <input id="fu-${i}-head" data-fu="${i}" data-k="head" value="${esc(r.head||'')}" placeholder="For example: Product development and technology" aria-label="Activity ${i+1}" maxlength="200">
+      <input id="fu-${i}-amount" data-fu="${i}" data-k="amount" type="number" min="0" step="1" inputmode="numeric" class="mono" value="${esc(r.amount==null?'':r.amount)}" placeholder="Amount (₹)" aria-label="Amount ${i+1}">
+      <span class="mono hint" id="fu-pct-${i}" style="text-align:right">${pctOf(Number(r.amount)||0)}%</span>
+      <button type="button" class="x" data-rmfu="${i}" aria-label="Remove line ${i+1}">✕</button></div>`).join('');
+}
+function fundSumLine(){
+  const need=Number(det.funding_required)||0,got=fundSum(),diff=need-got;
+  const ok=need>0&&Math.abs(diff)<=1;
+  return `<span>Allocated ${inr(got)} of ${inr(need)}</span><b class="${ok?'status-ok':'status-bad'}">${ok?'Matches the funding required':diff>0?inr(diff)+' left to allocate':inr(-diff)+' over'}</b>`;
+}
+function dFunds(){
+  return `<div class="card grid">
+    ${DF('funding_required','Total funding required for the next 18 months (₹)',{type:'number',hint:'Prefilled from your first application. Change it if your plan has changed.'})}
+    ${DF('current_stage','Current stage of the startup',{type:'select',opts:STAGES})}
+    ${DF('milestones','Key milestones you plan to reach in the next 18 months with this funding',{type:'area',ph:'For example: complete product development; launch commercial operations; acquire 1,000 paying customers; expand to 5 cities'})}
+  </div>
+  <div class="card rep"><div class="eyebrow">How you will use the funds <span class="req" style="color:var(--danger)">*</span></div>
+    <p class="hint" style="margin:0">List each activity with its amount. The percentage is worked out for you. The amounts must add up to the total funding required.</p>
+    <div class="rep-head" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) 70px 34px"><span>Activity</span><span>Amount (₹)</span><span style="text-align:right">Share</span><span></span></div>
+    <div id="fu-rows" class="rep">${fundRows()}</div>
+    <div><button type="button" class="btn btn-sm" data-addfu="1">Add a line</button></div>
+    <div class="sum-line" id="fu-sum">${fundSumLine()}</div></div>
+  <div class="card grid">${DF('additional_info','Anything else you would like to tell us about the startup, its business model, achievements, growth potential or plans',{type:'area',hint:'Write None if there is nothing to add.'})}</div>`;
+}
+function dMissing(){
+  const m=[],add=(s,t)=>m.push({s,t}),d=det;
+  if(d.woman_founder==null)add(0,'Whether you have a woman founder or co-founder');
+  if(d.woman_founder&&blank(d.woman_founder_details))add(0,'Name and shareholding of the woman founder');
+  if(d.dpiit==null)add(0,'Whether the startup is registered with DPIIT');
+  if(d.dpiit&&!docs.some(x=>x.kind==='dpiit_certificate'))add(0,'DPIIT certificate');
+  if(blank(d.founder_profile))add(0,'Founder profile');
+  if(blank(d.product_description))add(0,'Product or service description');
+  if(d.revenue_prev_fy==null)add(1,'Revenue of the previous financial year');
+  if(d.expenditure_prev_fy==null)add(1,'Expenditure of the previous financial year');
+  if(d.emp_male==null||d.emp_female==null||d.emp_trans==null)add(1,'Number of employees (male, female, transgender)');
+  if(d.initial_investment==null)add(1,'Initial investment by the founders');
+  if(d.govt_support==null)add(1,'Whether you received government grants or subsidies');
+  if(d.govt_support&&blank(d.govt_support_details))add(1,'Details of the government support received');
+  if(blank(d.gtm_strategy))add(2,'Go-to-market strategy');
+  if(blank(d.target_customers))add(2,'Target customers');
+  if(blank(d.lead_channels))add(2,'Channels used to win customers');
+  if(d.customers_total==null||d.customers_paying==null)add(2,'Number of customers and paying customers');
+  else if(d.customers_paying>d.customers_total)add(2,'Paying customers cannot be more than total customers');
+  if(blank(d.market_demand))add(2,'Market demand and how you validated it');
+  if(blank(d.acquisition_plan))add(2,'Customer acquisition target for 18 months');
+  if(blank(d.customer_feedback))add(2,'Customer feedback');
+  if(!(Number(d.funding_required)>0))add(3,'Total funding required');
+  if(blank(d.current_stage))add(3,'Current stage of the startup');
+  if(blank(d.milestones))add(3,'Key milestones');
+  const fu=d.fund_use||[];
+  if(!fu.length)add(3,'Use of funds');
+  else if(fu.some(r=>blank(r.head)||!(Number(r.amount)>0)))add(3,'A name and an amount for every line of the use of funds');
+  else if(Number(d.funding_required)>0&&Math.abs(fundSum()-Number(d.funding_required))>1)add(3,'Use of funds must add up to the funding required ('+inr(fundSum())+' of '+inr(d.funding_required)+')');
+  if(blank(d.additional_info))add(3,'Additional information (write None if nothing to add)');
+  if(!d.declare_accurate)add(4,'Final declaration');
+  return m;
+}
+function dSectionDone(i){return i<4&&!dMissing().some(x=>x.s===i);}
+function dSubmit(){
+  const m=dMissing();
+  const items=[0,1,2,3].map(i=>{const ms=m.filter(x=>x.s===i);
+    return ms.length?ms.map(x=>`<li class="no"><span class="ic">!</span><span>${esc(x.t)} · <button type="button" class="linklike" data-go="${i}">${DSECTIONS[i].title}</button></span></li>`).join(''):`<li class="ok"><span class="ic">✓</span><span>${DSECTIONS[i].title}</span></li>`;}).join('');
+  return `<div class="card"><ul class="checklist" id="checklist">${items}</ul></div>
+    <div class="card">${DC('declare_accurate','I have read and understood the declarations I accepted in the first application. The information in this detailed application is true, complete and correct to the best of my knowledge, and I agree to abide by the terms and conditions of the Tamil Nadu SC/ST Startup Fund.')}</div>
+    ${submitErr?`<div class="error" role="alert">${esc(submitErr)}</div>`:''}
+    <div><button type="button" class="btn btn-primary" id="submit-btn" data-submitd="1" ${m.length||submitting?'disabled':''}>${submitting?'Submitting…':'Submit detailed application'}</button>
+      ${m.length?`<span class="hint" style="margin-left:10px">${m.length} item${m.length>1?'s':''} left to complete</span>`:''}</div>`;
+}
+function DC(field,label){return `<label class="check"><input type="checkbox" id="d-${field}" data-d="${field}" ${det[field]?'checked':''}><span>${label}</span></label>`;}
+const DBODY=[dAbout,dFinance,dMarket,dFunds,dSubmit];
+function selectedBanner(){
+  return `<div class="card" style="margin-bottom:16px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="pill" style="--pc:var(--ok)">Selected</span><b>${esc(app.legal_name)}</b><span class="mono hint">${esc(app.app_no)} · FY ${esc(app.fy)}</span></div>
+    <p style="margin:0;color:var(--muted)">Your application has been selected for the next stage. Please complete the detailed application below. It saves automatically, so you can leave and come back by signing in with <b>${esc(user.email)}</b>.</p>
+    ${app.screening_note?`<p class="hint" style="margin:0"><b>Note from StartupTN:</b> ${esc(app.screening_note)}</p>`:''}</div>`;
+}
+function detailedDoneView(){
+  return `<div class="card done-card"><span class="pill" style="--pc:var(--ok)">Detailed application submitted</span><h2 style="font-size:22px">Your detailed application has been received</h2>
+    <div><div class="hint">Application number · Financial year ${esc(app.fy)}</div><div class="no">${esc(app.app_no)}</div></div>
+    <p style="margin:0;color:var(--muted)">Submitted on ${fmtDate(det.submitted_at)}. The StartupTN fund team will review it and contact you at <b>${esc(user.email)}</b> about the next step. Quote your application number in any correspondence.</p>
+    <dl class="kv"><dt>Startup</dt><dd>${esc(app.legal_name)}</dd><dt>Funding required (18 months)</dt><dd>${inr(det.funding_required)}</dd><dt>Current stage</dt><dd>${esc(det.current_stage)}</dd>
+      <dt>Revenue, previous FY</dt><dd>${inr(det.revenue_prev_fy)}</dd><dt>Employees</dt><dd>${empTotal()}</dd></dl></div>`;
+}
+async function submitDetailed(){
+  submitting=true;submitErr='';renderBody();
+  await flushAll();
+  const {error}=await sb.rpc('submit_detailed',{p_id:app.id});
+  submitting=false;
+  if(error){submitErr=error.message||'Could not submit. Try again.';renderBody();return;}
+  det.status='submitted';det.submitted_at=new Date().toISOString();
+  window.scrollTo(0,0);render();
+}
+function setFundUse(i,k,v){
+  const rows=det.fund_use=(det.fund_use||[]).map(r=>Object.assign({},r));
+  if(!rows[i])return;rows[i][k]=k==='amount'?(v===''?null:Number(v)):v;
+  queueDet('fund_use',rows);
+  const p=$('fu-pct-'+i);if(p)p.textContent=pctOf(Number(rows[i].amount)||0)+'%';
+  const s=$('fu-sum');if(s)s.innerHTML=fundSumLine();
+}
+
 /* ---------- live bits that change while typing ---------- */
 function refreshLive(){
+  if(inDetailed()){
+    document.querySelectorAll('.nav button').forEach((b,i)=>b.classList.toggle('done',dSectionDone(i)));
+    const et=$('emp-total');if(et)et.textContent=empTotal();
+    const fs=$('fu-sum');if(fs){fs.innerHTML=fundSumLine();(det.fund_use||[]).forEach((r,i)=>{const p=$('fu-pct-'+i);if(p)p.textContent=pctOf(Number(r.amount)||0)+'%';});}
+    if(dsec===DSECTIONS.length-1)requestBody();
+    return;
+  }
   const me=$('meter');if(me&&sec===1){me.outerHTML=meter();}
   document.querySelectorAll('.nav button').forEach((b,i)=>b.classList.toggle('done',sectionDone(i)));
   if(sec===4)requestBody();
@@ -290,25 +469,32 @@ document.addEventListener('pointercancel',()=>{pointerDown=false;},true);
 /* ---------- rendering ---------- */
 function shell(inner){
   return `<header class="top"><div><a href="../" aria-label="Back to the TN SC/ST Startup Fund home page"><img class="brand" src="../assets/startuptn-logo.png" width="360" height="96" alt="StartupTN, Government of Tamil Nadu"></a><h1>TN SC/ST Startup Fund</h1></div>
-    <div class="top-right">${user?`<span>${esc(user.email)}</span>${app&&app.status==='draft'?'<span class="save" id="save">'+esc(saveText())+'</span>':''}<button class="btn btn-sm" data-signout="1">Sign out</button>`:''}</div></header>${inner}`;
+    <div class="top-right">${user?`<span>${esc(user.email)}</span>${app&&(app.status==='draft'||inDetailed())?'<span class="save" id="save">'+esc(saveText())+'</span>':''}<button class="btn btn-sm" data-signout="1">Sign out</button>`:''}</div></header>${inner}`;
 }
 function render(){
   const root=$('app');
   if(!sb){root.innerHTML=shell(`<div class="state"><h2>The application form is not configured yet</h2><p>Add the Supabase project URL and anon key to config.js.</p></div>`);return;}
   if(!user){root.innerHTML=shell(authView());return;}
   if(!app){root.innerHTML=shell(`<div class="state">Loading your application…</div>`);return;}
-  if(app.status==='submitted'){root.innerHTML=shell(doneView());return;}
-  root.innerHTML=shell(`<div class="layout"><nav class="nav" aria-label="Application sections">${SECTIONS.map((s,i)=>`<button type="button" data-go="${i}" class="${i===sec?'on':''} ${sectionDone(i)?'done':''}" ${i===sec?'aria-current="step"':''}><span class="n">${sectionDone(i)?'✓':i+1}</span>${s.title}</button>`).join('')}</nav>
-    <main class="section" id="body"></main></div>`);
+  if(app.status==='submitted'){
+    if(det&&det.status==='draft'){root.innerHTML=shell(selectedBanner()+layoutHtml(DSECTIONS,dsec,dSectionDone));renderBody();return;}
+    root.innerHTML=shell(det?detailedDoneView():doneView());return;
+  }
+  root.innerHTML=shell(layoutHtml(SECTIONS,sec,sectionDone));
   renderBody();
+}
+function layoutHtml(secs,cur,doneFn){
+  return `<div class="layout"><nav class="nav" aria-label="Application sections">${secs.map((s,i)=>`<button type="button" data-go="${i}" class="${i===cur?'on':''} ${doneFn(i)?'done':''}" ${i===cur?'aria-current="step"':''}><span class="n">${doneFn(i)?'✓':i+1}</span>${s.title}</button>`).join('')}</nav>
+    <main class="section" id="body"></main></div>`;
 }
 function renderBody(){
   const b=$('body');if(!b)return;
   const a=document.activeElement;const keep=a&&a.id&&b.contains(a)?{id:a.id,s:a.selectionStart,e:a.selectionEnd}:null;
-  const s=SECTIONS[sec];
-  b.innerHTML=`<div class="section-h"><div class="eyebrow">Section ${sec+1} of ${SECTIONS.length}</div><h2>${s.title}</h2><p>${esc(s.intro)}</p></div>
-    ${autoPanel()}${BODY[sec]()}
-    <div class="pager">${sec>0?`<button type="button" class="btn" data-go="${sec-1}">Back</button>`:'<span></span>'}${sec<SECTIONS.length-1?`<button type="button" class="btn btn-primary" data-go="${sec+1}">Next: ${SECTIONS[sec+1].title}</button>`:''}</div>`;
+  const dm=inDetailed();const secs=dm?DSECTIONS:SECTIONS,cur=dm?dsec:sec,body=dm?DBODY:BODY;
+  const s=secs[cur];
+  b.innerHTML=`<div class="section-h"><div class="eyebrow">Section ${cur+1} of ${secs.length}</div><h2>${s.title}</h2><p>${esc(s.intro)}</p></div>
+    ${dm?'':autoPanel()}${body[cur]()}
+    <div class="pager">${cur>0?`<button type="button" class="btn" data-go="${cur-1}">Back</button>`:'<span></span>'}${cur<secs.length-1?`<button type="button" class="btn btn-primary" data-go="${cur+1}">Next: ${secs[cur+1].title}</button>`:''}</div>`;
   if(keep){const el=$(keep.id);if(el){el.focus({preventScroll:true});try{el.setSelectionRange(keep.s,keep.e);}catch(_){}}}
 }
 function authView(){
@@ -334,11 +520,11 @@ function authView(){
 function doneView(){
   const e=equity();
   // The applicant sees the screening result only after StartupTN has emailed it.
-  const told=app.screening_result&&app.screened_at&&notices.some(n=>n.kind==='screening'&&n.sent_at>=app.screened_at);
+  const told=isTold();
   let head,body;
   if(told&&app.screening_result==='selected'){
     head=`<span class="pill" style="--pc:var(--ok)">Selected</span><h2 style="font-size:22px">You have been selected for the next stage</h2>`;
-    body=`<p style="margin:0;color:var(--muted)">Thank you for applying. StartupTN will now collect your detailed application. Sign in here with <b>${esc(user.email)}</b> to continue; the detailed form will open on this page.</p>${app.screening_note?`<div class="card" style="background:var(--navy-l,#EEF2FA)"><b>Note from StartupTN</b><p style="margin:6px 0 0">${esc(app.screening_note)}</p></div>`:''}`;
+    body=`<p style="margin:0;color:var(--muted)">Thank you for applying. StartupTN is now collecting your detailed application. Reload this page or sign in again with <b>${esc(user.email)}</b> to open the detailed form.</p>${app.screening_note?`<div class="card" style="background:var(--navy-l,#EEF2FA)"><b>Note from StartupTN</b><p style="margin:6px 0 0">${esc(app.screening_note)}</p></div>`:''}`;
   }else if(told){
     head=`<span class="pill" style="--pc:var(--danger)">Not selected</span><h2 style="font-size:22px">Your application was not selected</h2>`;
     body=`<div class="card" style="background:var(--navy-l,#EEF2FA)"><b>Note from StartupTN</b><p style="margin:6px 0 0">${esc(app.screening_note||'')}</p></div>
@@ -385,6 +571,12 @@ async function loadApp(){
   founders=fr.data||[];docs=dr.data||[];
   notices=[];
   if(app.status==='submitted'){const nr=await sb.from('notifications').select('kind,sent_at').eq('application_id',app.id).order('sent_at',{ascending:false});notices=nr.data||[];}
+  det=null;dsec=0;
+  if(app.status==='submitted'&&app.screening_result==='selected'&&isTold()){
+    const r=await sb.rpc('open_detailed',{p_id:app.id});
+    if(!r.error&&r.data)det=r.data;
+    else if(r.error&&!/not open|not found/i.test(r.error.message||''))toast('Could not open the detailed application. Reload the page to try again.');
+  }
   if(app.status==='draft'&&!founders.length)await addFounder(false);
   render();
 }
@@ -479,7 +671,9 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.authback){authStep='email';authMsg='';render();return;}
   if(t.dataset.signout){await flushAll();await sb.auth.signOut();return;}
-  if(t.dataset.go!=null){await flushAll();sec=Number(t.dataset.go);submitErr='';render();window.scrollTo({top:0});return;}
+  if(t.dataset.go!=null){await flushAll();if(inDetailed())dsec=Number(t.dataset.go);else sec=Number(t.dataset.go);submitErr='';render();window.scrollTo({top:0});return;}
+  if(t.dataset.addfu){det.fund_use=(det.fund_use||[]).concat([{head:'',amount:null}]);queueDet('fund_use',det.fund_use);renderBody();return;}
+  if(t.dataset.rmfu!=null){det.fund_use=(det.fund_use||[]).filter((_,i)=>i!==Number(t.dataset.rmfu));queueDet('fund_use',det.fund_use);renderBody();return;}
   if(t.dataset.dismissauto){autoNotes=[];renderBody();return;}
   if(t.dataset.addf){addFounder();return;}
   if(t.dataset.rmf){removeFounder(t.dataset.rmf);return;}
@@ -487,9 +681,22 @@ document.addEventListener('click',async e=>{
   if(t.dataset.rmcert){removeCert(t.dataset.rmcert);return;}
   if(t.dataset.view){viewFile(t.dataset.view);return;}
   if(t.dataset.submit){submit();return;}
+  if(t.dataset.submitd){submitDetailed();return;}
 });
 function onEdit(e){
-  const el=e.target;if(!app||app.status!=='draft')return;
+  const el=e.target;if(!app)return;
+  if(el.dataset.fu!=null){if(det&&det.status==='draft')setFundUse(Number(el.dataset.fu),el.dataset.k,el.value);return;}
+  if(el.dataset.d){
+    if(!det||det.status!=='draft')return;
+    if(e.type==='input'&&(el.type==='checkbox'||el.tagName==='SELECT'))return;
+    let dv=el.type==='checkbox'?el.checked:el.value;
+    if(el.dataset.num)dv=num(dv);
+    if(el.dataset.yn)dv=dv==='yes'?true:dv==='no'?false:null;
+    queueDet(el.dataset.d,dv===''?null:dv);
+    if(el.dataset.yn&&e.type==='change')requestBody();
+    return;
+  }
+  if(app.status!=='draft')return;
   let v=el.type==='checkbox'?el.checked:el.value;
   if(el.dataset.num)v=num(v);
   if(el.dataset.a){if(e.type==='input'&&(el.type==='checkbox'||el.tagName==='SELECT'))return;queueApp(el.dataset.a,v===''?null:v);return;}
@@ -606,7 +813,7 @@ function boot(){
     sb.auth.onAuthStateChange((evt,session)=>{
       const u=session&&session.user||null;
       if((u&&u.id)===(user&&user.id))return;
-      user=u;app=null;founders=[];docs=[];notices=[];sec=0;authStep='email';autoKeys=new Set();autoNotes=[];reading=0;
+      user=u;app=null;founders=[];docs=[];notices=[];sec=0;det=null;dsec=0;authStep='email';autoKeys=new Set();autoNotes=[];reading=0;
       render();if(user)loadApp();
     });
   }

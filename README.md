@@ -143,3 +143,22 @@ Add these secrets under Supabase → Edge Functions → Secrets:
 | `SITE_URL` | optional, defaults to `https://scstfund-portal.netlify.app` |
 
 Database changes for this stage are in `supabase/stage1.sql` (also appended to `schema.sql`).
+
+## Stage 2: detailed application and audit trail
+
+Applied to the live project as migrations `scst_fund_stage2_detailed_audit` and `scst_fund_audit_helper_search_path` (SQL in `supabase/stage2.sql`).
+
+**Detailed application.** When the fund team clicks "Send email" on a selection, the applicant's dashboard (`/apply/`) opens a five-section detailed form (founders and product, finances and team, go-to-market, fund requirement, review and submit). It opens only after the selection email has been sent, saves as the applicant types, and is checked again on the server when submitted (including that the use of funds adds up to the funding required). Submitting moves the application to "Detailed review". The fund team sees the answers in the Application tab of the review page. The selection email now tells the startup to open `/apply/` and sign in with the same email.
+
+**Audit trail.** Admins see an "Audit trail" tab on the review page: every screening decision, stage move, edit (with old and new values), document attached, removed or opened, email sent, and every change to who has fund-team access. Entries are written by database triggers, so they cannot be skipped, edited or deleted from the browser or by a reviewer. Admins can filter by person, type and date, search, and download a CSV. The page also lists each fund-team login with last sign-in and the number of actions in the last 30 days.
+
+## Google Sheet tracker
+
+`sheets/Code.gs` is a Google Apps Script that copies the portal into a Google Sheet every 15 minutes, through the `export-applications` Edge Function. Tabs: Summary (by financial year and step), Applications, one tab per phase (1 Screening, 2 Detailed application, 3 Detailed review, 4 BDD, 5 IC, 6 PSC, 7 Term sheet, 8 LDD & FDD, 9 SSHA, 10 Fund release), Founders and Audit trail. A phase tab lists every application that has reached that phase, with "Completed", "In progress" or "Rejected" in the status column.
+
+1. Supabase → Edge Functions → Secrets: add `EXPORT_TOKEN` (a long random string, 30+ characters).
+2. Create a Google Sheet, then Extensions → Apps Script. Paste `Code.gs`.
+3. Project Settings → Script properties: add `EXPORT_TOKEN` with the same value.
+4. Run `syncApplications` once (approve the permissions), then run `createTrigger`.
+
+The sheet contains applicants' names, phone numbers, emails and the fund team's activity. Share it only with the fund team.

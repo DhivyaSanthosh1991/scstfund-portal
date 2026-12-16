@@ -9,7 +9,7 @@ const S = '33333333-3333-3333-3333-333333333333';
 await db.exec(`
 create role anon nologin; create role authenticated nologin;
 create schema auth;
-create table auth.users(id uuid primary key, email text);
+create table auth.users(id uuid primary key, email text, last_sign_in_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create schema storage;
 create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -208,6 +208,134 @@ await as(B, async () => {
 await as(A, async () => {
   const n = await q(`select * from notifications`);
   ok(n.rows.length === 0, 'another applicant cannot see emails');
+});
+
+
+// 12. detailed application
+const REV = '44444444-4444-4444-4444-444444444444';
+await as(A, async () => {
+  const e = await err(q(`select * from open_detailed($1)`, [appId]));
+  ok(e && e.includes('not open yet'), 'detailed form stays closed until the selection email is sent');
+});
+await db.exec(`insert into notifications(application_id,kind,to_email,subject,sent_by) values ('${appId}','screening','a@x.in','Selected','${S}')`);
+await as(B, async () => {
+  const e = await err(q(`select * from open_detailed($1)`, [appId]));
+  ok(e && e.includes('not found'), 'another applicant cannot open this detailed form');
+});
+await as(A, async () => {
+  const r = await q(`select * from open_detailed($1)`, [appId]);
+  ok(r.rows[0].status === 'draft' && Number(r.rows[0].funding_required) === 5000000, 'detailed form opens as a draft with the funding ask prefilled');
+  const again = await q(`select * from open_detailed($1)`, [appId]);
+  ok(again.rows.length === 1, 'opening again returns the same row');
+  const e = await err(q(`select submit_detailed($1)`, [appId]));
+  ok(e && e.includes('woman founder') && e.includes('founder profile') && e.includes('use of funds') && e.includes('final declaration'), 'submit lists every missing item');
+  await q(`update detailed_applications set status='submitted', submitted_at=now() where application_id=$1`, [appId]);
+  const c = await q(`select status from detailed_applications where application_id=$1`, [appId]);
+  ok(c.rows[0].status === 'draft', 'applicant cannot mark the detailed form submitted');
+  await q(`update detailed_applications set woman_founder=true, woman_founder_details='Selvi, 20%', dpiit=true, founder_profile='B.Tech, 8 years in agri',
+     product_description='Soil sensors', revenue_prev_fy=2500000, expenditure_prev_fy=1800000, emp_male=8, emp_female=5, emp_trans=1,
+     gtm_strategy='Direct sales', target_customers='Farmers', lead_channels='Referrals', customers_total=100, customers_paying=150,
+     market_demand='LOIs', acquisition_plan='500 to 2000', customer_feedback='Positive', initial_investment=1000000,
+     current_stage='MVP', funding_required=5000000, milestones='Launch', govt_support=false, additional_info='None', declare_accurate=true,
+     fund_use='[{"head":"Product","amount":2000000},{"head":"Team","amount":2500000}]'::jsonb where application_id=$1`, [appId]);
+  const e2 = await err(q(`select submit_detailed($1)`, [appId]));
+  ok(e2 && e2.includes('paying customers cannot be more') && e2.includes('DPIIT certificate') && e2.includes('adds up to 4500000'), 'checks customers, DPIIT certificate and use of funds total');
+  const long = await err(q(`update detailed_applications set milestones=repeat('x',7000) where application_id=$1`, [appId]));
+  ok(long !== null, 'over-long answers are refused');
+  const bad = await err(q(`update detailed_applications set revenue_prev_fy=-5 where application_id=$1`, [appId]));
+  ok(bad !== null, 'negative amounts are refused');
+  const up = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs','${A}/${appId}/dpiit_certificate-1-dpiit.pdf')`));
+  ok(up === null, 'DPIIT certificate can be uploaded while the detailed form is open');
+  const up2 = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs','${A}/${appId}/pitch_deck-2-new.pdf')`));
+  ok(up2 !== null, 'other uploads stay closed once the first application is submitted');
+  const dd = await err(q(`insert into documents(application_id,kind,path,file_name) values ($1,'dpiit_certificate',$2,'dpiit.pdf')`, [appId, `${A}/${appId}/dpiit_certificate-1-dpiit.pdf`]));
+  ok(dd === null, 'DPIIT certificate can be recorded');
+  const od = await err(q(`insert into documents(application_id,kind,path,file_name) values ($1,'pitch_deck',$2,'x.pdf')`, [appId, `${A}/${appId}/x.pdf`]));
+  ok(od !== null, 'applicant cannot add other documents to a submitted application');
+  await q(`delete from documents where application_id=$1 and kind='pitch_deck'`, [appId]);
+  const pk = await q(`select count(*)::int n from documents where application_id=$1 and kind='pitch_deck'`, [appId]);
+  ok(pk.rows[0].n === 1, 'applicant cannot delete first-application documents');
+  await q(`update detailed_applications set customers_paying=60, fund_use='[{"head":"Product","amount":2000000},{"head":"Team","amount":3000000}]'::jsonb where application_id=$1`, [appId]);
+});
+await as(S, async () => {
+  const r = await q(`select * from detailed_applications`);
+  ok(r.rows.length === 0, 'fund team does not see a draft detailed form');
+});
+await as(A, async () => {
+  await q(`select submit_detailed($1)`, [appId]);
+  const r = await q(`select status, submitted_at from detailed_applications where application_id=$1`, [appId]);
+  ok(r.rows[0].status === 'submitted' && r.rows[0].submitted_at, 'detailed form submits');
+  await q(`update detailed_applications set milestones='Changed' where application_id=$1`, [appId]);
+  const c = await q(`select milestones from detailed_applications where application_id=$1`, [appId]);
+  ok(c.rows[0].milestones === 'Launch', 'detailed form is locked after submitting');
+  const e = await err(q(`select submit_detailed($1)`, [appId]));
+  ok(e && e.includes('already been submitted'), 'cannot submit the detailed form twice');
+  const del = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs','${A}/${appId}/dpiit_certificate-9-late.pdf')`));
+  ok(del !== null, 'DPIIT uploads close after submitting');
+});
+await as(S, async () => {
+  const r = await q(`select d.status, r.stage from detailed_applications d join reviews r on r.application_id=d.application_id`);
+  ok(r.rows.length === 1 && r.rows[0].stage === 'detailed_review', 'submitting moves the application to detailed review; fund team can read it');
+});
+await as(B, async () => {
+  const r = await q(`select * from detailed_applications`);
+  ok(r.rows.length === 0, 'another applicant cannot read the detailed form');
+});
+
+// 13. audit trail
+await db.exec(`insert into auth.users values ('${REV}','rev@startuptn.in', now())`);
+await db.exec(`insert into staff(user_id,email,full_name,role) values ('${REV}','rev@startuptn.in','Reviewer One','reviewer')`);
+await as(S, async () => {
+  const a = await q(`select action, actor_name, actor_role, app_no from audit_log order by id`);
+  const acts = a.rows.map(r => r.action);
+  ok(acts.includes('application.submitted') && acts.includes('screening.selected') && acts.includes('email.sent') && acts.includes('detailed.submitted'), 'audit trail records submissions, screening, emails and the detailed form');
+  const sc = a.rows.find(r => r.action === 'screening.selected');
+  ok(sc.actor_name === 'Staff One' && sc.actor_role === 'admin' && sc.app_no === appNo, 'screening entry names the admin and the application');
+  const sub = a.rows.find(r => r.action === 'application.submitted');
+  ok(sub.actor_role === 'applicant', 'applicant actions are recorded as the applicant');
+  const rej = a.rows.find(r => r.action === 'application.closed');
+  ok(!!rej === false, 'screening rejection is logged once, as a screening decision (no second "closed" entry)');
+  ok(a.rows.filter(r => r.action === 'screening.rejected').length === 1, 'rejection at screening is recorded');
+  ok(!acts.includes('stage.moved') || a.rows.filter(r => r.action === 'stage.moved').length === 2, 'stage moves by staff are recorded; screening and submit moves are not doubled');
+  const ed = await q(`select details from audit_log where action='record.edited' limit 1`);
+  ok(ed.rows.length === 1 && ed.rows[0].details.changes[0].field === 'x', 'edits to step records list the field and new value');
+  const em = a.rows.find(r => r.action === 'email.sent' && r.app_no === appNo);
+  ok(em.actor_name === 'Staff One', 'email entry shows who sent it');
+  const t = await q(`select * from audit_team()`);
+  ok(t.rows.length === 2 && t.rows.some(r => r.role === 'reviewer'), 'admin sees the team list');
+  const n = await err(q(`select audit_note($1,'bogus','{}')`, [appId]));
+  ok(n && n.includes('Unknown action'), 'only whitelisted note actions are accepted');
+  await q(`select audit_note($1,'document.viewed','{"name":"cert.pdf"}')`, [appId]);
+  const v = await q(`select summary, actor_name from audit_log where action='document.viewed'`);
+  ok(v.rows.length === 1 && v.rows[0].summary === 'Opened cert.pdf', 'opening a document is recorded');
+  await q(`update audit_log set summary='tampered'`);
+  await q(`delete from audit_log`);
+  const c = await q(`select count(*)::int n, count(*) filter (where summary='tampered')::int t from audit_log`);
+  ok(c.rows[0].n > 5 && c.rows[0].t === 0, 'admin cannot edit or delete audit entries');
+  const ins = await err(q(`insert into audit_log(action, summary) values ('x','forged')`));
+  ok(ins !== null, 'admin cannot write audit entries by hand');
+});
+const direct = await err(db.exec(`update audit_log set summary='tampered' where id=1`));
+ok(direct && direct.includes('cannot be changed'), 'even a direct database update is refused');
+const directDel = await err(db.exec(`delete from audit_log`));
+ok(directDel && directDel.includes('cannot be changed'), 'even a direct database delete is refused');
+await as(REV, async () => {
+  const r = await q(`select * from audit_log`);
+  ok(r.rows.length === 0, 'fund-team members who are not admins cannot read the audit trail');
+  const e = await err(q(`select * from audit_team()`));
+  ok(e && e.includes('Not allowed'), 'team overview is for admins only');
+});
+await as(A, async () => {
+  const r = await q(`select * from audit_log`);
+  ok(r.rows.length === 0, 'applicants cannot read the audit trail');
+  const e = await err(q(`select audit_note($1,'document.viewed','{}')`, [appId]));
+  ok(e && e.includes('Not allowed'), 'applicants cannot write audit notes');
+});
+await db.exec(`update staff set role='admin' where user_id='${REV}'`);
+await db.exec(`delete from staff where user_id='${REV}'`);
+await as(S, async () => {
+  const r = await q(`select action, actor_role, actor_name from audit_log where action like 'staff.%' and details->>'email' = 'rev@startuptn.in' order by id`);
+  ok(r.rows.map(x => x.action).join() === 'staff.added,staff.role_changed,staff.removed' && r.rows[0].actor_role === 'system', 'team changes are recorded, including ones made directly in the database');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

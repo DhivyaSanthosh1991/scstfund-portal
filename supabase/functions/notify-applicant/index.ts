@@ -59,10 +59,11 @@ Deno.serve(async (req) => {
     lines.push(
       `Thank you for applying to the TN SC/ST Startup Fund. After screening, your application ${a.app_no} for ${a.legal_name} has been selected for the next stage.`,
       "",
-      "Next step: please complete the detailed application.",
+      "Next step: please complete the detailed application form.",
       `1. Open ${site}/apply/`,
       `2. Sign in with this email address (${a.applicant_email}). We will email you a 6-digit code.`,
-      "3. The detailed application will open on that page.",
+      "3. Your detailed application form opens on that page. It has five sections (founders and product, finances and team, go-to-market, fund requirement, review and submit). Your answers save automatically, so you can stop and continue later.",
+      "4. Submit the form once every section is complete.",
     );
   } else {
     lines.push(

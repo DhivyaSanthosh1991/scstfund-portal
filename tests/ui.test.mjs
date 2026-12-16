@@ -9,11 +9,12 @@ const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
 // ---- tiny in-memory Supabase mock ----
 function makeMock(tables, opts) {
   let n = 0; const uid = () => 'id' + (++n);
-  const embeds = { founders: 'application_id', documents: 'application_id', reviews: 'application_id', notifications: 'application_id' };
+  const embeds = { founders: 'application_id', documents: 'application_id', reviews: 'application_id', notifications: 'application_id', detailed_applications: 'application_id' };
   function builder(table) {
     const st = { op: 'select', filters: [], patch: null, sel: '*', single: false, maybe: false, ret: false };
     const exec = () => {
       const rows = tables[table] || (tables[table] = []);
+      if (opts.queries && st.extra) opts.queries.push({ table, extra: st.extra });
       const match = r => st.filters.every(([k, v]) => r[k] === v);
       let out = [];
       if (st.op === 'insert') {
@@ -26,6 +27,7 @@ function makeMock(tables, opts) {
       } else if (st.op === 'delete') {
         tables[table] = rows.filter(r => !match(r)); return { data: null, error: null };
       } else out = rows.filter(match);
+      if (st.range) out = out.slice(st.range[0], st.range[1] + 1);
       out = out.map(r => {
         const c = Object.assign({}, r);
         Object.keys(embeds).forEach(t => { if (st.sel.includes(t + '(')) c[t] = (tables[t] || []).filter(x => x[embeds[t]] === r.id).map(x => Object.assign({}, x)); });
@@ -43,6 +45,10 @@ function makeMock(tables, opts) {
       delete() { st.op = 'delete'; return b; },
       eq(k, v) { st.filters.push([k, v]); return b; },
       order() { return b; }, limit() { return b; },
+      range(a, z) { (st.extra = st.extra || []).push(['range', a, z]); st.range = [a, z]; return b; },
+      is(k, v) { (st.extra = st.extra || []).push(['is', k, v]); return b; }, like(k, v) { (st.extra = st.extra || []).push(['like', k, v]); return b; },
+      gte(k, v) { (st.extra = st.extra || []).push(['gte', k, v]); return b; }, lte(k, v) { (st.extra = st.extra || []).push(['lte', k, v]); return b; },
+      or(v) { (st.extra = st.extra || []).push(['or', v]); return b; },
       single() { st.single = true; return b; }, maybeSingle() { st.maybe = true; return b; },
       then(res, rej) { return Promise.resolve(exec()).then(res, rej); }
     };
@@ -315,6 +321,170 @@ console.log('Document autofill');
   ok(!a.declare_control, 'declarations are never auto-ticked');
   ok(errors.length === 0, 'no script errors during autofill');
   const mock2 = makeMock(tables, { user: { id: 'u-af', email: 'f@k.in' }, defaults: {}, rpc: async () => ({}), invoke: async () => ({ data: null, error: new Error('down') }) });
+}
+
+
+// ================= DETAILED APPLICATION =================
+console.log('Detailed application form');
+async function detailedCase(opts = {}) {
+  const tables = {
+    applications: [{ id: 'A7', applicant_id: 'u-dt', status: 'submitted', fy: FY, app_no: 'SCST-2026-0007', applicant_name: 'Murugan', legal_name: 'Kaveri Agro Pvt Ltd', district: 'Krishnagiri', ask_amount: 5000000, submitted_at: '2026-12-01T00:00:00Z', screening_result: 'selected', screening_note: 'Welcome aboard', screened_at: '2026-12-02T00:00:00Z' }],
+    founders: [{ id: 'F7', application_id: 'A7', position: 0, full_name: 'Murugan', community: 'SC', equity_pct: 60 }],
+    documents: [], detailed_applications: [],
+    notifications: opts.noMail ? [] : [{ application_id: 'A7', kind: 'screening', sent_at: '2026-12-02T01:00:00Z' }]
+  };
+  const calls = [];
+  const mock = makeMock(tables, {
+    user: { id: 'u-dt', email: 'murugan@kaveri.in' }, defaults: { applications: APP_DEFAULTS },
+    rpc: async (name, args, t) => {
+      calls.push([name, args]);
+      if (name === 'open_detailed') {
+        let r = t.detailed_applications[0];
+        if (!r) { r = { application_id: args.p_id, status: 'draft', fund_use: [], funding_required: 5000000, declare_accurate: false }; t.detailed_applications.push(r); }
+        return { data: Object.assign({}, r), error: null };
+      }
+      if (name === 'submit_detailed') { const r = t.detailed_applications[0]; if (!r.milestones) return { data: null, error: { message: 'Please complete: key milestones' } }; r.status = 'submitted'; r.submitted_at = new Date().toISOString(); return { data: null, error: null }; }
+      return {};
+    }
+  });
+  const ctx = await load('apply/index.html', mock);
+  await tick(200);
+  return Object.assign(ctx, { tables, calls });
+}
+{
+  const { w, d, errors, tables, calls } = await detailedCase();
+  ok(calls.some(c => c[0] === 'open_detailed') && tables.detailed_applications.length === 1, 'a selected applicant whose email was sent gets the detailed form opened');
+  ok(/Selected/.test(d.getElementById('app').textContent) && /Welcome aboard/.test(d.getElementById('app').textContent), 'the dashboard shows the selection and the note from StartupTN');
+  const nav = [...d.querySelectorAll('.nav button')].map(b => b.textContent.replace(/^[\d✓]+/, '').trim());
+  ok(nav.length === 5 && /Founders & product/.test(nav[0]) && /Fund requirement/.test(nav[3]), 'the detailed form has five sections');
+  ok(!d.getElementById('d-woman_founder_details') && !d.querySelector('[data-doc="dpiit_certificate"]'), 'conditional questions stay hidden until answered');
+  setVal(w, d.getElementById('d-woman_founder'), 'yes', 'change'); await tick(40);
+  ok(!!d.getElementById('d-woman_founder_details'), 'a woman founder asks for her name and equity');
+  setVal(w, d.getElementById('d-woman_founder_details'), 'Selvi, 20%');
+  setVal(w, d.getElementById('d-dpiit'), 'yes', 'change'); await tick(40);
+  const dp = d.querySelector('[data-doc="dpiit_certificate"]');
+  ok(!!dp, 'DPIIT registration asks for the certificate');
+  Object.defineProperty(dp, 'files', { value: [new w.File(['x'], 'dpiit.pdf', { type: 'application/pdf' })], configurable: true });
+  dp.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(200);
+  ok(tables.documents.some(x => x.kind === 'dpiit_certificate'), 'the DPIIT certificate is uploaded and recorded');
+  setVal(w, d.getElementById('d-founder_profile'), 'B.Tech, 8 years in agri');
+  setVal(w, d.getElementById('d-product_description'), 'Soil sensors');
+  await tick(700);
+  const row = tables.detailed_applications[0];
+  ok(row.woman_founder === true && row.dpiit === true && row.founder_profile === 'B.Tech, 8 years in agri' && /Saved/.test(d.getElementById('save').textContent), 'answers autosave to the detailed row');
+
+  click(w, d.querySelector('[data-go="1"]')); await tick(60);
+  setVal(w, d.getElementById('d-revenue_prev_fy'), '0');
+  setVal(w, d.getElementById('d-expenditure_prev_fy'), '1800000');
+  setVal(w, d.getElementById('d-emp_male'), '8'); setVal(w, d.getElementById('d-emp_female'), '5'); setVal(w, d.getElementById('d-emp_trans'), '1');
+  ok(d.getElementById('emp-total').textContent === '14', 'employee total is worked out');
+  setVal(w, d.getElementById('d-initial_investment'), '1000000');
+  setVal(w, d.getElementById('d-govt_support'), 'no', 'change'); await tick(40);
+  await tick(700);
+  ok(row.revenue_prev_fy === 0 && row.govt_support === false && row.emp_trans === 1, 'zero revenue is accepted and saved; yes/no saves as true/false');
+
+  click(w, d.querySelector('[data-go="2"]')); await tick(60);
+  for (const [k, v] of [['gtm_strategy', 'Direct sales'], ['target_customers', 'Farmers'], ['lead_channels', 'Referrals'], ['market_demand', 'LOIs'], ['acquisition_plan', '500 to 2000'], ['customer_feedback', 'Positive']]) setVal(w, d.getElementById('d-' + k), v);
+  setVal(w, d.getElementById('d-customers_total'), '100'); setVal(w, d.getElementById('d-customers_paying'), '150');
+  await tick(700);
+
+  click(w, d.querySelector('[data-go="3"]')); await tick(60);
+  ok(d.getElementById('d-funding_required').value === '5000000', 'funding required is prefilled from the first application');
+  setVal(w, d.getElementById('d-current_stage'), 'MVP', 'change');
+  setVal(w, d.getElementById('d-milestones'), 'Launch'); setVal(w, d.getElementById('d-additional_info'), 'None');
+  click(w, d.querySelector('[data-addfu]')); await tick(40);
+  click(w, d.querySelector('[data-addfu]')); await tick(40);
+  setVal(w, d.getElementById('fu-0-head'), 'Product'); setVal(w, d.getElementById('fu-0-amount'), '2000000');
+  setVal(w, d.getElementById('fu-1-head'), 'Team'); setVal(w, d.getElementById('fu-1-amount'), '2500000');
+  ok(/500000/.test(d.getElementById('fu-sum').textContent.replace(/,/g, '')) && /left to allocate/.test(d.getElementById('fu-sum').textContent), 'the page shows how much is left to allocate');
+  ok(d.getElementById('fu-pct-0').textContent === '40%', 'each line shows its share of the funding');
+  setVal(w, d.getElementById('fu-1-amount'), '3000000');
+  ok(/Matches the funding required/.test(d.getElementById('fu-sum').textContent), 'matching amounts are confirmed');
+  await tick(700);
+  ok(Array.isArray(row.fund_use) && row.fund_use.length === 2 && row.fund_use[1].amount === 3000000, 'use of funds saves');
+
+  click(w, d.querySelector('[data-go="4"]')); await tick(60);
+  const items = [...d.querySelectorAll('#checklist li.no')].map(li => li.textContent);
+  ok(items.length === 1 && /Paying customers cannot be more than total/.test(items[0]) && d.getElementById('submit-btn').disabled, 'paying customers above total customers is flagged and blocks submit');
+  click(w, d.querySelector('[data-go="2"]')); await tick(60);
+  setVal(w, d.getElementById('d-customers_paying'), '60'); await tick(700);
+  click(w, d.querySelector('[data-go="4"]')); await tick(60);
+  setVal(w, d.getElementById('d-declare_accurate'), true, 'change'); await tick(40);
+  ok(d.querySelectorAll('#checklist li.no').length === 0 && !d.getElementById('submit-btn').disabled, 'submit unlocks when every item is complete');
+  click(w, d.getElementById('submit-btn')); await tick(200);
+  ok(calls.some(c => c[0] === 'submit_detailed') && row.status === 'submitted', 'submitting calls the server');
+  ok(/detailed application has been received/i.test(d.querySelector('.done-card').textContent) && /SCST-2026-0007/.test(d.querySelector('.done-card').textContent), 'the applicant sees the detailed application was received');
+  ok(!d.querySelector('.nav'), 'the form is no longer editable after submitting');
+  ok(errors.length === 0, 'no script errors on the detailed form' + (errors.length ? ': ' + errors.join(' | ') : ''));
+}
+{
+  const { d, calls, tables } = await detailedCase({ noMail: true });
+  ok(!calls.some(c => c[0] === 'open_detailed') && /has been received/.test(d.querySelector('.done-card').textContent), 'before the selection email is sent the applicant sees only the status page');
+}
+
+// ================= REVIEW: DETAILED ANSWERS + AUDIT TRAIL =================
+console.log('Review: detailed answers and audit trail');
+{
+  const now = new Date().toISOString();
+  const app = { id: 'A5', status: 'submitted', fy: FY, app_no: 'SCST-2026-0005', legal_name: 'Kaveri Agro Pvt Ltd', applicant_name: 'Murugan', mobile: '9', district: 'Krishnagiri', submitted_at: now, applicant_email: 'a5@x.in', revenue_history: [], funds_raised: [], utilisation: [], milestones: [], ask_amount: 5000000, screening_result: 'selected', screened_at: now };
+  const mkTables = role => ({
+    staff: [{ user_id: 'u-st', email: 's@startuptn.in', full_name: 'Priya', role }],
+    applications: [Object.assign({}, app)],
+    founders: [{ id: 'F5', application_id: 'A5', position: 0, full_name: 'Murugan', community: 'SC', equity_pct: 60, has_control: true, cert_path: 'u/A5/c.pdf', cert_name: 'c.pdf' }],
+    documents: [], activity: [], notifications: [],
+    reviews: [{ application_id: 'A5', stage: 'detailed_review', status: 'active', stage_since: now, data: {}, updated_at: now }],
+    detailed_applications: [{ application_id: 'A5', status: 'submitted', submitted_at: now, woman_founder: true, woman_founder_details: 'Selvi, 20%', dpiit: false, founder_profile: 'B.Tech', product_description: 'Soil sensors', revenue_prev_fy: 2500000, expenditure_prev_fy: 1800000,
+      emp_male: 8, emp_female: 5, emp_trans: 1, gtm_strategy: 'Direct sales', target_customers: 'Farmers', lead_channels: 'Referrals', customers_total: 100, customers_paying: 60, market_demand: 'LOIs', acquisition_plan: 'Grow', customer_feedback: 'Good',
+      initial_investment: 1000000, current_stage: 'MVP', funding_required: 5000000, milestones: 'Launch', fund_use: [{ head: 'Product', amount: 2000000 }, { head: 'Team', amount: 3000000 }], govt_support: false, additional_info: 'None', declare_accurate: true }],
+    audit_log: [
+      { id: 3, at: now, actor_id: 'u-st', actor_name: 'Priya', actor_email: 's@startuptn.in', actor_role: 'admin', action: 'record.edited', summary: 'Edited bdd.partner', application_id: 'A5', app_no: 'SCST-2026-0005', startup: 'Kaveri Agro Pvt Ltd', details: { changes: [{ field: 'bdd.partner', from: '', to: 'Acme Advisors' }] } },
+      { id: 2, at: now, actor_id: 'u-st', actor_name: 'Priya', actor_email: 's@startuptn.in', actor_role: 'admin', action: 'screening.selected', summary: 'Screening: selected for the detailed application', application_id: 'A5', app_no: 'SCST-2026-0005', startup: 'Kaveri Agro Pvt Ltd', details: { note: 'Welcome' } },
+      { id: 1, at: now, actor_id: null, actor_name: 'System (no signed-in user)', actor_email: null, actor_role: 'system', action: 'staff.added', summary: 'Added s@startuptn.in as admin', application_id: null, app_no: null, startup: null, details: {} }]
+  });
+  // admin
+  {
+    const tables = mkTables('admin'); const calls = []; const queries = [];
+    const mock = makeMock(tables, { user: { id: 'u-st', email: 's@startuptn.in' }, defaults: {}, queries,
+      rpc: async (n, a) => { calls.push([n, a]); if (n === 'audit_team') return { data: [{ user_id: 'u-st', full_name: 'Priya', email: 's@startuptn.in', role: 'admin', last_sign_in_at: now, actions_30d: 12 }, { user_id: 'u-2', full_name: 'Ravi', email: 'r@startuptn.in', role: 'reviewer', last_sign_in_at: null, actions_30d: 0 }], error: null }; return {}; } });
+    const { w, d, errors } = await load('review/index.html', mock);
+    await tick(200);
+    ok(!!d.querySelector('[data-view="audit"]'), 'an admin sees the Audit trail tab');
+    click(w, d.querySelector('[data-open="A5"]')); await tick(80);
+    click(w, d.querySelector('[data-tab="application"]')); await tick(20);
+    const t = d.querySelector('.drawer').textContent;
+    ok(/Detailed application/.test(t) && /Soil sensors/.test(t) && /Selvi, 20%/.test(t) && /Product/.test(t) && /60%/.test(t), 'the application tab shows the detailed answers and the use of funds');
+    ok(!/Business\s*Problem/.test(t), 'empty legacy business cards are hidden');
+    click(w, d.querySelector('[data-file]')); await tick(40);
+    ok(calls.some(c => c[0] === 'audit_note' && c[1].p_action === 'document.viewed' && c[1].p_details.name === 'c.pdf' && c[1].p_app === 'A5'), 'opening a certificate records who opened it');
+    click(w, d.querySelector('[data-tab="workflow"]')); await tick(20);
+    ok(!d.querySelector('[data-act="d_received"]') && /Read it in the/.test(d.querySelector('.drawer').textContent), 'the manual "received" button is gone; review step points to the Application tab');
+    click(w, d.querySelector('[data-act="close"]')); await tick(30);
+    click(w, d.querySelector('[data-view="audit"]')); await tick(250);
+    const m = d.getElementById('main').textContent;
+    ok(/Audit trail/.test(m) && /Priya/.test(m) && /Screening: selected/.test(m) && /System \(no signed-in user\)/.test(m), 'the audit page lists who did what, including database-level changes');
+    ok(/Fund-team logins/.test(m) && /Ravi/.test(m) && /Never/.test(m) && /12/.test(m), 'the audit page shows each login with last sign-in and activity');
+    d.querySelector('details summary').click();
+    ok(/Acme Advisors/.test(d.querySelector('ul.chg').textContent) && /BDD partner/.test(d.querySelector('ul.chg').textContent), 'an edit shows the field, old and new value');
+    ok(/Welcome/.test(m), 'a decision note is shown');
+    const before = queries.length;
+    setVal(w, d.getElementById('aud-cat'), 'screening.', 'change'); await tick(120);
+    ok(queries.slice(before).some(q => q.table === 'audit_log' && q.extra.some(e => e[0] === 'like' && e[2] === 'screening.%')), 'choosing a category filters on the server');
+    setVal(w, d.getElementById('aud-actor'), 'system', 'change'); await tick(120);
+    ok(queries.some(q => q.extra.some(e => e[0] === 'is' && e[1] === 'actor_id')), 'choosing System filters on entries with no signed-in user');
+    setVal(w, d.getElementById('aud-from'), '2026-12-01', 'change'); await tick(120);
+    ok(queries.some(q => q.extra.some(e => e[0] === 'gte' && /2026-12-01T00:00:00\+05:30/.test(e[2]))), 'date filters use India time');
+    click(w, d.querySelector('[data-openapp="A5"]')); await tick(80);
+    ok(!!d.querySelector('.drawer') && !d.querySelector('table.aud'), 'an application number in the audit trail opens that application');
+    ok(errors.length === 0, 'no script errors on the audit page' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  }
+  // non-admin
+  {
+    const tables = mkTables('reviewer');
+    const mock = makeMock(tables, { user: { id: 'u-st', email: 's@startuptn.in' }, defaults: {}, rpc: async () => ({}) });
+    const { d } = await load('review/index.html', mock);
+    await tick(200);
+    ok(!d.querySelector('[data-view]') && /Kaveri Agro/.test(d.getElementById('main').textContent), 'fund-team members who are not admins do not see the Audit trail tab');
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
