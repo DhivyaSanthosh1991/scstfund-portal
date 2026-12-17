@@ -390,6 +390,7 @@ function renderMain(){
   const m=$('main');
   if(!sb){m.innerHTML=header()+`<div class="state"><h2>Not configured</h2><p>Add the Supabase URL and anon key to config.js.</p></div>`;return;}
   if(!user){m.innerHTML=header()+authView();return;}
+  if(staff===undefined&&accessErr){m.innerHTML=header()+`<div class="state"><h2>Could not load</h2><p>${esc(accessErr)}</p><button class="btn" data-retry-access>Try again</button></div>`;return;}
   if(staff===null){m.innerHTML=header()+`<div class="state">Checking access…</div>`;return;}
   if(staff===false){m.innerHTML=header()+`<div class="state"><h2>No access</h2><p>${esc(user.email)} is not on the StartupTN fund team list. Ask an admin to add you, then sign in again.</p></div>`;return;}
   if(ui.view==='audit'&&isAdmin()){m.innerHTML=header()+viewTabs()+auditView();return;}
@@ -746,6 +747,7 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('click',async e=>{
   if(e.target.id==='overlay'){closeDrawer();return;}
+  if(e.target.closest('[data-retry-access]')){if(user){staff=null;accessErr='';renderAll();checkAccess(user);}return;}
   const vw=e.target.closest('[data-view]');if(vw){if(vw.dataset.view==='audit')enterAudit();else{ui.view='pipeline';renderAll();}return;}
   const oa=e.target.closest('[data-openapp]');if(oa){const id=oa.dataset.openapp;if(byId(id)){ui.view='pipeline';ui.openId=id;ui.pending=null;ui.expanded={};ui.tab='workflow';log=[];logFor=null;renderAll();loadLog(id);}else toast('That application is not in the list (it may not be submitted).');return;}
   const f=e.target.closest('[data-filter]');if(f){ui.filter=f.dataset.filter;renderAll();return;}
@@ -799,6 +801,20 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.openId)closeDrawer();});
 
+let accessErr='';
+async function checkAccess(u){
+  accessErr='';
+  try{
+    const r=await Promise.race([sb.from('staff').select('*').eq('user_id',u.id).maybeSingle(),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),15000))]);
+    if(user!==u)return;
+    if(r.error)throw r.error;
+    staff=r.data||false;renderAll();
+    if(staff){await loadStaff();await loadAll();}
+  }catch(e){
+    if(user!==u)return;
+    accessErr='Could not check your access. The connection may be slow.';staff=undefined;renderAll();
+  }
+}
 /* ---------- boot ---------- */
 function boot(){
   if(!(window.supabase&&CFG.supabaseUrl&&!/YOUR-/.test(CFG.supabaseUrl))){renderAll();return;}
@@ -807,9 +823,9 @@ function boot(){
     const u=session&&session.user||null;if((u&&u.id)===(user&&user.id))return;
     user=u;staff=null;apps=[];loaded=false;ui.openId=null;ui.view='pipeline';aud={rows:[],team:[],f:{actor:'',cat:'',from:'',to:'',q:''},busy:false,more:false,err:'',loaded:false};authStep='email';renderAll();
     if(!user)return;
-    const {data}=await sb.from('staff').select('*').eq('user_id',user.id).maybeSingle();
-    staff=data||false;renderAll();
-    if(staff){await loadStaff();await loadAll();}
+    // Never call the database from inside this listener: the auth library holds a lock while it runs
+    // and the page can hang on "Checking access". Run the lookup after the listener returns.
+    setTimeout(()=>checkAccess(user),0);
   });
   renderAll();
 }

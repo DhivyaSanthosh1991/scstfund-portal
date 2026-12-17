@@ -814,7 +814,7 @@ function boot(){
       const u=session&&session.user||null;
       if((u&&u.id)===(user&&user.id))return;
       user=u;app=null;founders=[];docs=[];notices=[];sec=0;det=null;dsec=0;authStep='email';autoKeys=new Set();autoNotes=[];reading=0;
-      render();if(user)loadApp();
+      render();if(user)setTimeout(loadApp,0);
     });
   }
   render();
