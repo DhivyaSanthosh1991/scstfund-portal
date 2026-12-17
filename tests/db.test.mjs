@@ -97,6 +97,17 @@ const appNo = await as(A, async () => {
      sector='AgriTech', stage='early', problem='p', solution='s', business_model='b', revenue_model='r', ask_amount=5000000,
      control_details='Murugan is Managing Director', declare_control=true, declare_accurate=true, declare_no_duplicate=true,
      consent_processing=true, consent_sharing=true where id=$1`, [appId]);
+  const noCin = await err(q(`select submit_application($1)`, [appId]));
+  ok(noCin && /registration number/.test(noCin), 'submit needs the incorporation or registration number');
+  await q(`update applications set cin='U01100TN2024PTC123456' where id=$1`, [appId]);
+  const noDecl = await err(q(`select submit_application($1)`, [appId]));
+  ok(noDecl && /declarations and consents/.test(noDecl), 'submit needs the form declarations (eligibility, selection, location, legal entity, final confirmation)');
+  for (const col of ['declare_eligibility','declare_selection','declare_location','declare_legal_entity','declare_terms']) {
+    await q(`update applications set ${col}=true where id=$1`, [appId]);
+    if (col === 'declare_terms') break;
+    const e = await err(q(`select submit_application($1)`, [appId]));
+    ok(e && /declarations and consents/.test(e), 'still blocked until every declaration is ticked (after ' + col + ')');
+  }
   const r = await q(`select submit_application($1) as no`, [appId]);
   ok(/^SCST-\d{4}-0001$/.test(r.rows[0].no), 'submit succeeds and assigns ' + r.rows[0].no);
   const c = await q(`select consent_at is not null as c from applications where id=$1`, [appId]);
@@ -183,8 +194,8 @@ await as(A, async () => {
 
 // 11. rejection path with a second applicant
 const app2 = await as(B, async () => {
-  const r = await q(`insert into applications(applicant_name, mobile, legal_name, entity_type, incorporation_date, address, district, ask_amount, control_details,
-      declare_control, declare_accurate, declare_no_duplicate, consent_processing, consent_sharing) values ('Raja','9000000000','Raja Foods','Proprietorship','2024-01-01','Salem','Salem',100000,'Owner',true,true,true,true,true) returning id`);
+  const r = await q(`insert into applications(applicant_name, mobile, legal_name, entity_type, incorporation_date, address, district, ask_amount, control_details, cin,
+      declare_control, declare_accurate, declare_no_duplicate, consent_processing, consent_sharing, declare_eligibility, declare_selection, declare_location, declare_legal_entity, declare_terms) values ('Raja','9000000000','Raja Foods','Proprietorship','2024-01-01','Salem','Salem',100000,'Owner','UDYAM-TN-00-0000001',true,true,true,true,true,true,true,true,true,true) returning id`);
   const id = r.rows[0].id;
   await q(`insert into founders(application_id, full_name, community, equity_pct, has_control, cert_path, cert_name, position) values ($1,'Raja','ST',100,true,'p','c.pdf',0)`, [id]);
   for (const k of ['pitch_deck','incorporation']) await q(`insert into documents(application_id, kind, path, file_name) values ($1,$2,$3,'f.pdf')`, [id, k, `${B}/${id}/${k}.pdf`]);

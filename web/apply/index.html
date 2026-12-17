@@ -6,9 +6,17 @@
 <title>Apply — TN SC/ST Startup Fund</title>
 <meta name="description" content="Apply for the Tamil Nadu SC/ST Startup Fund run by StartupTN.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&family=Noto+Sans+Tamil:wght@400;500&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="../assets/base.css">
 <style>
+.ta{font-family:'Noto Sans Tamil','Noto Sans',system-ui,sans-serif;line-height:1.75}
+.f>span.ta,.f-ta{display:block;font-size:13px;color:var(--muted);font-weight:400;margin-top:-2px}
+.check .ta{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+.decl h3{font-size:14px;margin:14px 0 2px}
+.decl h3:first-child{margin-top:0}
+.elig{margin:6px 0 4px;padding-left:20px;font-size:13.5px;color:var(--muted)}
+.elig li{margin:3px 0}
+.decl ul.le{margin:6px 0 0;padding-left:18px;font-size:13.5px}
 /* Layout: a long government application split into sections, with a sticky
    section list on the left (top on phones), autosave status, and a final
    checklist that mirrors the server-side submit rules. */
@@ -87,7 +95,7 @@ const CFG = window.SCST_CONFIG || {};
 const BUCKET = CFG.bucket || 'application-docs';
 const MAX_MB = 10;
 const ACCEPT = 'application/pdf,image/jpeg,image/png';
-const DISTRICTS = ['Ariyalur','Chengalpattu','Chennai','Coimbatore','Cuddalore','Dharmapuri','Dindigul','Erode','Kallakurichi','Kancheepuram','Kanniyakumari','Karur','Krishnagiri','Madurai','Mayiladuthurai','Nagapattinam','Namakkal','Nilgiris','Perambalur','Pudukkottai','Ramanathapuram','Ranipet','Salem','Sivaganga','Tenkasi','Thanjavur','Theni','Thoothukudi','Tiruchirappalli','Tirunelveli','Tirupathur','Tiruppur','Tiruvallur','Tiruvannamalai','Tiruvarur','Vellore','Viluppuram','Virudhunagar','Others'];
+const DISTRICTS = ['Ariyalur','Chengalpattu','Chennai','Coimbatore','Cuddalore','Dharmapuri','Dindigul','Erode','Kallakurichi','Kanchipuram','Kanyakumari','Karur','Krishnagiri','Madurai','Mayiladuthurai','Nagapattinam','Namakkal','Nilgiris','Perambalur','Pudukkottai','Ramanathapuram','Ranipet','Salem','Sivaganga','Tenkasi','Thanjavur','Theni','Thoothukudi','Tiruchirappalli','Tirunelveli','Tirupathur','Tiruppur','Tiruvallur','Tiruvannamalai','Tiruvarur','Vellore','Viluppuram','Virudhunagar','Others'];
 const ENTITY = ['Private Limited Company','Limited Liability Partnership (LLP)','Registered Partnership Firm','Proprietorship','Other'];
 const DOCS = [
   {kind:'pitch_deck', label:'Pitch deck (PDF)', req:true, hint:'A short presentation about your startup.'},
@@ -168,6 +176,7 @@ function missing(){
   if(blank(app.mobile))add(0,'Mobile number');
   if(blank(app.legal_name))add(0,'Startup legal name');
   if(blank(app.entity_type))add(0,'Entity type');
+  if(blank(app.cin))add(0,'Incorporation or registration number');
   if(!app.incorporation_date)add(0,'Date of incorporation');
   if(blank(app.address))add(0,'Registered address');
   if(blank(app.district))add(0,'District');
@@ -182,7 +191,7 @@ function missing(){
   if(!app.declare_control)add(1,'Declaration on equity and control');
   if(!(Number(app.ask_amount)>0))add(2,'Funding amount requested');
   DOCS.filter(d=>d.req).forEach(d=>{if(!docs.some(x=>x.kind===d.kind))add(3,d.label);});
-  if(!(app.declare_accurate&&app.declare_no_duplicate&&app.consent_processing&&app.consent_sharing))add(4,'All declarations and consents');
+  if(!(app.declare_accurate&&app.declare_eligibility&&app.declare_selection&&app.declare_location&&app.declare_legal_entity&&app.declare_terms&&app.declare_no_duplicate&&app.consent_processing&&app.consent_sharing))add(4,'All declarations and consents');
   return m;
 }
 function sectionDone(i){return i<4&&!missing().some(x=>x.s===i);}
@@ -190,13 +199,13 @@ function sectionDone(i){return i<4&&!missing().some(x=>x.s===i);}
 /* ---------- field builders ---------- */
 function F(field,label,o={}){
   const v=app[field];const req=o.req?' <span class="req" aria-hidden="true">*</span>':'';
-  const lab=`<span>${label}${req}</span>`;const hint=(o.hint?`<small>${esc(o.hint)}</small>`:'')+(autoKeys.has('a:'+field)?'<small class="autotag">Filled from your document. Please check.</small>':'');
+  const lab=`<span>${label}${req}</span>${taLine(o.ta||field)}`;const hint=(o.hint?`<small>${esc(o.hint)}</small>`:'')+(autoKeys.has('a:'+field)?'<small class="autotag">Filled from your document. Please check.</small>':'');
   const au=autoKeys.has('a:'+field);const cls=`f ${o.wide?'wide':''}${au?' auto-f':''}`;const attrs=`id="a-${field}" data-a="${field}" ${o.req?'aria-required="true"':''}`;
   if(o.type==='area')return `<label class="${cls} wide">${lab}<textarea ${attrs} ${o.ph?`placeholder="${esc(o.ph)}"`:''}>${esc(v||'')}</textarea>${hint}</label>`;
   if(o.type==='select')return `<label class="${cls}">${lab}<select ${attrs}><option value="">Select</option>${o.opts.map(x=>{const [k,l]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${v===k?'selected':''}>${esc(l)}</option>`;}).join('')}</select>${hint}</label>`;
   return `<label class="${cls}">${lab}<input ${attrs} type="${o.type||'text'}" ${o.type==='number'?'min="0" step="1" inputmode="numeric" data-num="1"':''} value="${esc(v==null?'':v)}" ${o.ph?`placeholder="${esc(o.ph)}"`:''} ${o.max?`maxlength="${o.max}"`:''}>${hint}</label>`;
 }
-function C(field,label){return `<label class="check"><input type="checkbox" id="a-${field}" data-a="${field}" ${app[field]?'checked':''}><span>${label}</span></label>`;}
+function C(field,label,ta){return `<label class="check"><input type="checkbox" id="a-${field}" data-a="${field}" ${app[field]?'checked':''}><span>${label}${ta?`<span class="ta" lang="ta">${ta}</span>`:''}</span></label>`;}
 
 function fileBox(label,items,uploadAttrs,o={}){
   const list=items.map(d=>`<div class="file-row"><button type="button" class="linklike name" data-view="${esc(d.path)}">${esc(d.file_name||'File')}</button>
@@ -208,6 +217,42 @@ function fileBox(label,items,uploadAttrs,o={}){
     ${canAdd?`<input type="file" accept="${ACCEPT}" ${uploadAttrs} aria-label="Add ${esc(label)}">`:''}</div>`;
 }
 
+/* ---------- declarations and Tamil text (wording from the Google Form) ---------- */
+const DECL={
+  accuracy:{en:'<b>1. Accuracy of information.</b> I/We declare that all the information and statements provided in this application are true, complete and accurate to the best of my/our knowledge and belief. I/We understand that any false, misleading or incorrect information may result in the rejection or cancellation of the application and forfeiture of any associated claims or benefits.',
+    ta:'இந்த விண்ணப்பத்தில் நான் / நாங்கள் வழங்கியுள்ள அனைத்து தகவல்களும் அறிக்கைகளும் எனது / எங்களது அறிவுக்கும் நம்பிக்கைக்கும் உட்பட்டு உண்மையானவை, முழுமையானவை மற்றும் சரியானவை என உறுதியளிக்கிறேன் / உறுதியளிக்கிறோம். ஏதேனும் தகவல்கள் தவறானவை, உண்மைக்குப் புறம்பானவை அல்லது தவறாக வழிநடத்தக்கூடியவை எனக் கண்டறியப்பட்டால், எனது / எங்களது விண்ணப்பம் நிராகரிக்கப்படலாம் அல்லது ரத்து செய்யப்படலாம் என்பதையும், அதனுடன் தொடர்புடைய உரிமைகள் மற்றும் சலுகைகள் இழக்கப்படலாம் என்பதையும் புரிந்துகொள்கிறேன் / புரிந்துகொள்கிறோம்.'},
+  eligibility:{en:'<b>2. Eligibility criteria.</b> I/We confirm that I/We have read and understood the eligibility criteria for applying to the Tamil Nadu SC/ST Startup Fund, as published on the StartupTN website, and certify that the startup fulfils all the prescribed eligibility requirements.',
+    ta:'StartupTN இணையதளத்தில் வெளியிடப்பட்டுள்ள தமிழ்நாடு SC/ST Startup Fund திட்டத்திற்கான தகுதி நிபந்தனைகளை நான் / நாங்கள் முழுமையாகப் படித்துப் புரிந்துகொண்டுள்ளோம் என்றும், அத்திட்டத்திற்கான அனைத்து தகுதி நிபந்தனைகளையும் எங்களது ஸ்டார்ட்அப் பூர்த்தி செய்கிறது என்றும் உறுதியளிக்கிறேன் / உறுதியளிக்கிறோம்.'},
+  selection:{en:'<b>3. Selection process.</b> I/We understand that StartupTN reserves the right to evaluate, shortlist and select applications based on the prescribed eligibility criteria and evaluation parameters. The decision of the Selection Committee/Jury shall be final.',
+    ta:'நிர்ணயிக்கப்பட்ட தகுதி நிபந்தனைகள் மற்றும் மதிப்பீட்டு அளவுகோல்களின் அடிப்படையில் விண்ணப்பங்களை மதிப்பீடு செய்தல், குறுகிய பட்டியலில் சேர்த்தல் மற்றும் தேர்வு செய்தல் ஆகியவற்றிற்கான முழு உரிமையும் StartupTN-க்கு உண்டு என்பதை நான் / நாங்கள் ஏற்றுக்கொள்கிறேன் / ஏற்றுக்கொள்கிறோம். தேர்வுக் குழு / நடுவர் குழுவின் முடிவே இறுதியானது என்பதையும் ஒப்புக்கொள்கிறேன் / ஒப்புக்கொள்கிறோம்.'},
+  location:{en:'<b>4. Registration and location.</b> I/We declare that the startup is registered and headquartered in Tamil Nadu or undertakes to relocate its registered office to Tamil Nadu, as applicable.',
+    ta:'எங்களது ஸ்டார்ட்அப் தமிழ்நாட்டில் பதிவு செய்யப்பட்டுள்ளதுடன், அதன் பதிவு செய்யப்பட்ட அலுவலகம் / தலைமையகமும் தமிழ்நாட்டில் அமைந்துள்ளது அல்லது பொருந்தும் வகையில் அதன் பதிவு செய்யப்பட்ட அலுவலகத்தைத் தமிழ்நாட்டிற்கு மாற்றுவதற்கு உறுதியளிக்கிறது என்றும் அறிவிக்கிறேன் / அறிவிக்கிறோம்.'},
+  legal:{en:'<b>5. Legal entity registration.</b> I/We declare that the startup is registered under one of the following legal structures: <ul class="le"><li>Private Limited Company under the Companies Act, 2013.</li><li>Limited Liability Partnership (LLP) under the Limited Liability Partnership Act, 2008.</li><li>Registered Partnership Firm under the Indian Partnership Act, 1932.</li><li>Proprietorship with valid Udyam Registration.</li></ul>',
+    ta:'எங்களது ஸ்டார்ட்அப் பின்வரும் சட்டப்பூர்வ நிறுவன அமைப்புகளில் ஏதேனும் ஒன்றின் கீழ் பதிவு செய்யப்பட்டுள்ளது என உறுதியளிக்கிறேன் / உறுதியளிக்கிறோம்: நிறுவனங்கள் சட்டம், 2013-ன் கீழ் பதிவு செய்யப்பட்ட தனியார் வரையறுக்கப்பட்ட நிறுவனம் (Private Limited Company); வரையறுக்கப்பட்ட பொறுப்புடைமை கூட்டாண்மைச் சட்டம், 2008-ன் கீழ் பதிவு செய்யப்பட்ட வரையறுக்கப்பட்ட பொறுப்புடைமை கூட்டாண்மை நிறுவனம் (LLP); இந்திய கூட்டாண்மைச் சட்டம், 1932-ன் கீழ் பதிவு செய்யப்பட்ட கூட்டாண்மை நிறுவனம் (Registered Partnership Firm); செல்லுபடியாகும் உதயம் பதிவுச் சான்றிதழ் (Udyam Registration) கொண்ட தனியுரிமை நிறுவனம் (Proprietorship).'},
+  terms:{en:'<b>Final confirmation.</b> I/We have read, understood and agree to all the above declarations and undertake to abide by the terms and conditions of the Tamil Nadu SC/ST Startup Fund.',
+    ta:'மேற்கண்ட அனைத்து உறுதிமொழிகளையும் நான் / நாங்கள் படித்துப் புரிந்துகொண்டு ஏற்றுக்கொள்கிறேன் / ஏற்றுக்கொள்கிறோம். மேலும், தமிழ்நாடு SC/ST Startup Fund திட்டத்தின் விதிமுறைகள் மற்றும் நிபந்தனைகளுக்குக் கட்டுப்பட்டு நடப்பதாக உறுதியளிக்கிறேன் / உறுதியளிக்கிறோம்.'}
+};
+const TA={
+  woman_founder:'உங்கள் ஸ்டார்ட்அப்பில் பெண் நிறுவனர் அல்லது இணை நிறுவனர் உள்ளாரா? ஆம் எனில், அவரின் பெயர் மற்றும் நிறுவனத்தில் அவர் கொண்டுள்ள பங்கு மூலதனத்தின் சதவீதத்தைக் குறிப்பிடவும்.',
+  founder_profile:'நிறுவனர்(கள்) / இணை நிறுவனர்(களின்) கல்வித் தகுதிகள், தொழில்முறை அனுபவம், தொடர்புடைய திறன்கள், நிபுணத்துவம் மற்றும் ஸ்டார்ட்அப்பைத் தொடங்கி வெற்றிகரமாக நிர்வகிப்பதற்குத் தேவையான தொழில்முனைவோர் அனுபவம் ஆகியவற்றைச் சுருக்கமாகக் குறிப்பிடவும்.',
+  product_description:'உங்கள் ஸ்டார்ட்அப்பின் தயாரிப்புகள் அல்லது சேவைகள் குறித்த சுருக்கமான விளக்கத்தை அளிக்கவும். அவற்றின் முக்கிய அம்சங்கள், அவை தீர்க்கும் பிரச்சினைகள் மற்றும் வாடிக்கையாளர்களுக்கு வழங்கும் பயன்கள் ஆகியவற்றைக் குறிப்பிடவும். ஒன்றுக்கும் மேற்பட்ட தயாரிப்புகள் அல்லது சேவைகளை வழங்கினால், ஒவ்வொன்றையும் தனித்தனியாகச் சுருக்கமாக விளக்கவும்.',
+  revenue_prev_fy:'கடந்த நிதியாண்டில் உங்கள் ஸ்டார்ட்அப்பின் மொத்த வருவாய் (விற்பனை) மற்றும் மொத்த செலவினம் ஆகியவற்றைக் குறிப்பிடவும். இரு தொகைகளையும் இந்திய ரூபாயில் (₹) குறிப்பிடவும்.',
+  employees:'தற்போது உங்கள் ஸ்டார்ட்அப்பில் மொத்தம் எத்தனை பணியாளர்கள் பணிபுரிகின்றனர்? ஆண், பெண் மற்றும் திருநங்கைப் பணியாளர்களின் எண்ணிக்கையைத் தனித்தனியாகக் குறிப்பிடவும்.',
+  initial_investment:'உங்கள் ஸ்டார்ட்அப்பைத் தொடங்குவதற்கும் செயல்பாட்டிற்குக் கொண்டு வருவதற்கும் மேற்கொள்ளப்பட்ட மொத்த ஆரம்ப முதலீடு எவ்வளவு?',
+  govt_support:'மத்திய அல்லது மாநில அரசின் திட்டங்களின் கீழ் இதற்கு முன்பு ஏதேனும் மானியம், நிதி உதவி அல்லது பிற நிதி ஆதரவைப் பெற்றுள்ளீர்களா? ஆம் எனில், திட்டத்தின் பெயர், நிதி வழங்கிய அரசுத் துறை / அமைப்பு மற்றும் இதுவரை பெற்ற மொத்த நிதி உதவித் தொகையைக் குறிப்பிடவும்.',
+  gtm_strategy:'உங்கள் ஸ்டார்ட்அப்பின் தயாரிப்பு அல்லது சேவையைச் சந்தையில் அறிமுகப்படுத்தவும், வாடிக்கையாளர்களைச் சென்றடையவும் வகுத்துள்ள திட்டம் என்ன?',
+  target_customers:'உங்கள் தயாரிப்பு அல்லது சேவைக்கான இலக்கு வாடிக்கையாளர்கள் யார்? நீங்கள் குறிவைக்கும் சந்தைப் பிரிவுகள் எவை?',
+  lead_channels:'உங்கள் இலக்கு வாடிக்கையாளர்களைச் சென்றடையவும், புதிய வாடிக்கையாளர்களைப் பெறவும் தற்போது என்னென்ன வழிமுறைகளைக் கையாளுகிறீர்கள்?',
+  customers_total:'இதுவரை உங்கள் ஸ்டார்ட்அப் எத்தனை வாடிக்கையாளர்களைப் பெற்றுள்ளது? அவர்களில் பணம் செலுத்தும் வாடிக்கையாளர்கள் எத்தனை பேர்?',
+  market_demand:'உங்கள் தயாரிப்பு அல்லது சேவைக்கான தற்போதைய சந்தைத் தேவை எவ்வாறு உள்ளது? அந்தத் தேவையை நீங்கள் எவ்வாறு உறுதிப்படுத்தியுள்ளீர்கள்?',
+  acquisition_plan:'அடுத்த 18 மாதங்களில் எத்தனை புதிய வாடிக்கையாளர்களைப் பெற இலக்கு நிர்ணயித்துள்ளீர்கள்? அந்த இலக்கை அடைய என்னென்ன உத்திகளைக் கையாளத் திட்டமிட்டுள்ளீர்கள்?',
+  customer_feedback:'உங்கள் தயாரிப்பு அல்லது சேவையைப் பயன்படுத்திய வாடிக்கையாளர்களிடமிருந்து இதுவரை என்ன மாதிரியான கருத்துகள் மற்றும் வரவேற்புகள் கிடைத்துள்ளன? வாடிக்கையாளர் திருப்திக்கான ஆதாரங்கள் ஏதேனும் உள்ளனவா?',
+  funding_required:'அடுத்த 18 மாதங்களுக்கு உங்கள் ஸ்டார்ட்அப்பிற்குத் தேவையான மொத்த நிதி எவ்வளவு? உங்கள் ஸ்டார்ட்அப் தற்போது எந்த நிலையில் உள்ளது என்பதையும், கோரப்படும் நிதியைப் பயன்படுத்தி அடுத்த 18 மாதங்களுக்குள் அடையத் திட்டமிட்டுள்ள முக்கிய வளர்ச்சி இலக்குகளையும் குறிப்பிடவும்.',
+  fund_use:'அடுத்த 18 மாதங்களில் நீங்கள் எதிர்பார்க்கும் நிதியை எவ்வாறு பயன்படுத்தத் திட்டமிட்டுள்ளீர்கள்? முக்கிய வணிகச் செயல்பாடுகள் மற்றும் வளர்ச்சி இலக்குகளின் அடிப்படையில் நிதியை எவ்வாறு ஒதுக்கீடு செய்யத் திட்டமிட்டுள்ளீர்கள் என்பதை விரிவாகக் குறிப்பிடவும்.',
+  additional_info:'உங்கள் ஸ்டார்ட்அப், அதன் வணிக மாதிரி, சாதனைகள், வளர்ச்சி வாய்ப்புகள் அல்லது எதிர்காலத் திட்டங்கள் குறித்து, மதிப்பீட்டுச் செயல்முறைக்கு உதவும் வகையில் கூடுதலாக ஏதேனும் தகவல்களைப் பகிர விரும்புகிறீர்களா?'
+};
+const taLine=k=>TA[k]?`<span class="ta" lang="ta">${esc(TA[k])}</span>`:'';
+
 /* ---------- sections ---------- */
 function sStartup(){
   return `<div class="card grid">
@@ -215,7 +260,7 @@ function sStartup(){
     ${F('mobile','Mobile number',{req:true,type:'tel',max:15})}
     ${F('legal_name','Name of the startup (legal entity name, as per registration)',{req:true,wide:true})}
     ${F('entity_type','Type of entity',{req:true,type:'select',opts:ENTITY,hint:'To receive the fund the startup must be a Private Limited Company, an LLP or a registered Partnership firm. A proprietorship can also apply; if selected, it must be ready to convert.'})}
-    ${F('cin','Incorporation / registration number',{hint:'CIN, LLPIN or registration number; Udyam number for a proprietorship'})}
+    ${F('cin','Incorporation / registration number',{req:true,hint:'CIN, LLPIN or registration number; Udyam number for a proprietorship'})}
     ${F('incorporation_date','Date of incorporation',{req:true,type:'date'})}
     ${F('address','Registered address of the startup',{req:true,type:'area'})}
     ${F('district','Registered district of the startup',{req:true,type:'select',opts:DISTRICTS})}
@@ -269,8 +314,23 @@ function sSubmit(){
   const items=[0,1,2,3].map(i=>{const ms=m.filter(x=>x.s===i);
     return ms.length?ms.map(x=>`<li class="no"><span class="ic">!</span><span>${esc(x.t)} · <button type="button" class="linklike" data-go="${i}">${SECTIONS[i].title}</button></span></li>`).join(''):`<li class="ok"><span class="ic">✓</span><span>${SECTIONS[i].title}</span></li>`;}).join('');
   return `<div class="card"><ul class="checklist" id="checklist">${items}</ul></div>
-    <div class="card">
-      ${C('declare_accurate','The information in this application and the documents attached are true and correct to the best of my knowledge.')}
+    <div class="card decl">
+      <h3>Eligibility conditions</h3>
+      <ul class="elig">
+        <li>The startup conforms to the definition of a Startup under the Tamil Nadu Startup and Innovation Policy.</li>
+        <li>More than 51% of the company's or enterprise's equity belongs to one or more persons from the SC/ST communities.</li>
+        <li>Control of the company or enterprise vests with the SC/ST shareholders.</li>
+        <li>The company or enterprise is domiciled in India and its principal base of operation is India. Preference is given if the principal base of operation is in Tamil Nadu.</li>
+        <li>The SC/ST entrepreneur(s) are natives of Tamil Nadu or of Tamil origin.</li>
+      </ul>
+      <h3>Declaration and undertaking <span class="ta" lang="ta">/ உறுதிமொழி மற்றும் அறிவிப்பு</span></h3>
+      ${C('declare_accurate',DECL.accuracy.en,DECL.accuracy.ta)}
+      ${C('declare_eligibility',DECL.eligibility.en,DECL.eligibility.ta)}
+      ${C('declare_selection',DECL.selection.en,DECL.selection.ta)}
+      ${C('declare_location',DECL.location.en,DECL.location.ta)}
+      ${C('declare_legal_entity',DECL.legal.en,DECL.legal.ta)}
+      ${C('declare_terms',DECL.terms.en,DECL.terms.ta)}
+      <h3>Other declarations and consents</h3>
       ${C('declare_no_duplicate','This startup has not submitted another application to the TN SC/ST Startup Fund.')}
       ${C('consent_processing','I consent to StartupTN collecting and processing the personal data in this application, including community certificates, to evaluate it under the TN SC/ST Startup Fund.')}
       ${C('consent_sharing','I consent to StartupTN sharing this application with its appointed business, legal and financial due diligence partners for evaluation.')}
@@ -298,11 +358,11 @@ function DF(field,label,o={}){
   const v=det[field];const req=o.req===false?'':' <span class="req" aria-hidden="true">*</span>';
   const hint=o.hint?`<small>${esc(o.hint)}</small>`:'';const attrs=`id="d-${field}" data-d="${field}" ${o.req===false?'':'aria-required="true"'}`;
   const cls=`f ${o.wide?'wide':''}`;
-  if(o.type==='area')return `<label class="${cls} wide"><span>${label}${req}</span><textarea ${attrs} maxlength="6000" ${o.ph?`placeholder="${esc(o.ph)}"`:''}>${esc(v||'')}</textarea>${hint}</label>`;
-  if(o.type==='select')return `<label class="${cls}"><span>${label}${req}</span><select ${attrs}><option value="">Select</option>${o.opts.map(x=>`<option value="${esc(x)}" ${v===x?'selected':''}>${esc(x)}</option>`).join('')}</select>${hint}</label>`;
-  if(o.type==='yn')return `<label class="${cls}"><span>${label}${req}</span><select ${attrs} data-yn="1"><option value="">Select</option><option value="yes" ${v===true?'selected':''}>Yes</option><option value="no" ${v===false?'selected':''}>No</option></select>${hint}</label>`;
-  if(o.type==='number')return `<label class="${cls}"><span>${label}${req}</span><input ${attrs} type="number" min="0" step="1" inputmode="numeric" data-num="1" class="mono" value="${esc(v==null?'':v)}">${hint}</label>`;
-  return `<label class="${cls}"><span>${label}${req}</span><input ${attrs} type="text" value="${esc(v==null?'':v)}">${hint}</label>`;
+  if(o.type==='area')return `<label class="${cls} wide"><span>${label}${req}</span>${taLine(o.ta||field)}<textarea ${attrs} maxlength="6000" ${o.ph?`placeholder="${esc(o.ph)}"`:''}>${esc(v||'')}</textarea>${hint}</label>`;
+  if(o.type==='select')return `<label class="${cls}"><span>${label}${req}</span>${taLine(o.ta||field)}<select ${attrs}><option value="">Select</option>${o.opts.map(x=>`<option value="${esc(x)}" ${v===x?'selected':''}>${esc(x)}</option>`).join('')}</select>${hint}</label>`;
+  if(o.type==='yn')return `<label class="${cls}"><span>${label}${req}</span>${taLine(o.ta||field)}<select ${attrs} data-yn="1"><option value="">Select</option><option value="yes" ${v===true?'selected':''}>Yes</option><option value="no" ${v===false?'selected':''}>No</option></select>${hint}</label>`;
+  if(o.type==='number')return `<label class="${cls}"><span>${label}${req}</span>${taLine(o.ta||field)}<input ${attrs} type="number" min="0" step="1" inputmode="numeric" data-num="1" class="mono" value="${esc(v==null?'':v)}">${hint}</label>`;
+  return `<label class="${cls}"><span>${label}${req}</span>${taLine(o.ta||field)}<input ${attrs} type="text" value="${esc(v==null?'':v)}">${hint}</label>`;
 }
 function empTotal(){return (Number(det.emp_male)||0)+(Number(det.emp_female)||0)+(Number(det.emp_trans)||0);}
 function fundSum(){return (det.fund_use||[]).reduce((s,r)=>s+(Number(r.amount)||0),0);}
@@ -323,7 +383,7 @@ function dFinance(){
   return `<div class="card grid">
     ${DF('revenue_prev_fy','Total revenue (sales) in the previous financial year (₹)',{type:'number',hint:'For example 2500000 for ₹25,00,000'})}
     ${DF('expenditure_prev_fy','Total expenditure in the previous financial year (₹)',{type:'number',hint:'For example 1800000 for ₹18,00,000'})}
-    <div class="wide"><div class="eyebrow" style="margin-bottom:8px">Employees working in the startup now</div>
+    <div class="wide"><div class="eyebrow" style="margin-bottom:4px">Employees working in the startup now</div><div class="ta f-ta" lang="ta" style="margin-bottom:8px">${esc(TA.employees)}</div>
       <div class="grid grid-3">${DF('emp_male','Male',{type:'number'})}${DF('emp_female','Female',{type:'number'})}${DF('emp_trans','Transgender',{type:'number'})}</div>
       <div class="sum-line" style="margin-top:10px"><span>Total employees</span><b id="emp-total">${empTotal()}</b></div></div>
     ${DF('initial_investment','Total initial investment made by the founders to set up the startup (₹)',{type:'number'})}
@@ -364,6 +424,7 @@ function dFunds(){
     ${DF('milestones','Key milestones you plan to reach in the next 18 months with this funding',{type:'area',ph:'For example: complete product development; launch commercial operations; acquire 1,000 paying customers; expand to 5 cities'})}
   </div>
   <div class="card rep"><div class="eyebrow">How you will use the funds <span class="req" style="color:var(--danger)">*</span></div>
+    <p class="ta f-ta" lang="ta" style="margin:0">${esc(TA.fund_use)}</p>
     <p class="hint" style="margin:0">List each activity with its amount. The percentage is worked out for you. The amounts must add up to the total funding required.</p>
     <div class="rep-head" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) 70px 34px"><span>Activity</span><span>Amount (₹)</span><span style="text-align:right">Share</span><span></span></div>
     <div id="fu-rows" class="rep">${fundRows()}</div>

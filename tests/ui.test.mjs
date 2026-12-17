@@ -115,6 +115,8 @@ console.log('Initial application form');
   await tick(700);
   ok(tables.applications[0].applicant_name === 'Murugan' && tables.applications[0].mobile === '9876543210' && tables.applications[0].district === 'Krishnagiri', 'applicant and startup fields autosave');
   ok([...d.querySelectorAll('#a-district option')].some(o => o.value === 'Others'), 'district list includes Others');
+  const dts = [...d.querySelectorAll('#a-district option')].map(o => o.value);
+  ok(dts.includes('Kanchipuram') && dts.includes('Kanyakumari') && !dts.includes('Kancheepuram') && !dts.includes('Kanniyakumari') && dts.filter(x => x && x !== 'Others').length === 38, 'district list has the 38 districts spelled as in the Google Form');
   ok(/Saved/.test(d.getElementById('save').textContent), 'save status shows Saved');
   ok([...d.querySelectorAll('#a-entity_type option')].some(o => o.value === 'Proprietorship'), 'entity type offers Proprietorship');
 
@@ -152,6 +154,18 @@ console.log('Initial application form');
   ok(items > 0 && d.getElementById('submit-btn').disabled, 'submit stays disabled while items are missing (' + items + ' open)');
   const cl = d.getElementById('checklist').textContent;
   ok(/Community certificate for every founder/.test(cl) && /Pitch deck/.test(cl) && !/Financial statements|cap table/i.test(cl), 'checklist names the stage 1 items only');
+  ok(/Incorporation or registration number/.test(cl), 'the incorporation or registration number is required');
+  const decl = d.querySelector('.decl').textContent;
+  ok(/Tamil Nadu Startup and Innovation Policy/.test(decl) && /natives of Tamil Nadu or of Tamil origin/.test(decl) && /domiciled in India/.test(decl), 'the eligibility conditions are listed above the declarations');
+  const boxes = ['declare_accurate','declare_eligibility','declare_selection','declare_location','declare_legal_entity','declare_terms','declare_no_duplicate','consent_processing','consent_sharing'];
+  ok(boxes.every(b => !!d.getElementById('a-' + b)), 'every declaration from the Google Form is a checkbox');
+  ok(/Selection Committee\/Jury shall be final/.test(decl) && /relocate its registered office to Tamil Nadu/.test(decl) && /Udyam Registration/.test(decl) && /Private Limited Company under the Companies Act, 2013/.test(decl), 'declaration wording matches the form');
+  ok(d.querySelectorAll('.check .ta').length >= 6 && /ஏற்றுக்கொள்கிறேன்/.test(decl), 'each declaration has its Tamil text');
+  for (const b of boxes) setVal(w, d.getElementById('a-' + b), true, 'change');
+  await tick(700);
+  ok(boxes.every(b => tables.applications[0][b] === true), 'declarations save');
+  click(w, d.querySelector('[data-go="4"]')); await tick(60);
+  ok(!/All declarations and consents/.test(d.getElementById('checklist').textContent), 'checklist no longer asks for declarations once all are ticked');
   ok(errors.length === 0, 'no script errors on the form' + (errors.length ? ': ' + errors.join(' | ') : ''));
 }
 
@@ -358,6 +372,7 @@ async function detailedCase(opts = {}) {
   const nav = [...d.querySelectorAll('.nav button')].map(b => b.textContent.replace(/^[\d✓]+/, '').trim());
   ok(nav.length === 5 && /Founders & product/.test(nav[0]) && /Fund requirement/.test(nav[3]), 'the detailed form has five sections');
   ok(!d.getElementById('d-woman_founder_details') && !d.querySelector('[data-doc="dpiit_certificate"]'), 'conditional questions stay hidden until answered');
+  ok(/பெண் நிறுவனர் அல்லது இணை நிறுவனர்/.test(d.getElementById('app').textContent) && d.querySelectorAll('#app .ta').length >= 3, 'detailed form questions show the Tamil text from the Google Form');
   setVal(w, d.getElementById('d-woman_founder'), 'yes', 'change'); await tick(40);
   ok(!!d.getElementById('d-woman_founder_details'), 'a woman founder asks for her name and equity');
   setVal(w, d.getElementById('d-woman_founder_details'), 'Selvi, 20%');

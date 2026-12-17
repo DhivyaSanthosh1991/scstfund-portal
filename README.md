@@ -152,6 +152,10 @@ Applied to the live project as migrations `scst_fund_stage2_detailed_audit` and 
 
 **Audit trail.** Admins see an "Audit trail" tab on the review page: every screening decision, stage move, edit (with old and new values), document attached, removed or opened, email sent, and every change to who has fund-team access. Entries are written by database triggers, so they cannot be skipped, edited or deleted from the browser or by a reviewer. Admins can filter by person, type and date, search, and download a CSV. The page also lists each fund-team login with last sign-in and the number of actions in the last 30 days.
 
+## Stage 3: Google Form alignment
+
+Applied as migration `scst_fund_stage3_declarations` (SQL in `supabase/stage3.sql`). The first application now carries the declarations from the Google Form (accuracy, eligibility criteria, selection process, registration and location, legal entity registration, final confirmation), each with its Tamil text, above the eligibility conditions. The incorporation or registration number is required. District names match the Google Form ("Kanchipuram", "Kanyakumari"). The detailed form shows the Tamil text of each question from the Google Form. The DPIIT question and the use-of-funds heading have no Tamil in the Google Form, so none is shown. Please have the Tamil text checked by a native reader before launch.
+
 ## Google Sheet tracker
 
 `sheets/Code.gs` is a Google Apps Script that copies the portal into a Google Sheet every 15 minutes, through the `export-applications` Edge Function. Tabs: Summary (by financial year and step), Applications, one tab per phase (1 Screening, 2 Detailed application, 3 Detailed review, 4 BDD, 5 IC, 6 PSC, 7 Term sheet, 8 LDD & FDD, 9 SSHA, 10 Fund release), Founders and Audit trail. A phase tab lists every application that has reached that phase, with "Completed", "In progress" or "Rejected" in the status column.
