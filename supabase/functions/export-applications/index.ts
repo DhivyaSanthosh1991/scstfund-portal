@@ -24,18 +24,28 @@ Deno.serve(async (req) => {
   if (!same(req.headers.get("x-export-token") || "", secret)) return json({ error: "Not allowed." }, 401);
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-  const [apps, staffRes, auditRes] = await Promise.all([
+  const [apps, staffRes, auditRes, bddAssign, bddMeet, bddRep] = await Promise.all([
     admin.from("applications")
       .select("*, founders(*), documents(kind, uploaded_by_staff), reviews(*), notifications(kind, to_email, sent_at), detailed_applications(*)")
       .eq("status", "submitted").order("submitted_at", { ascending: true }),
     admin.from("staff").select("user_id, full_name, email, role"),
     admin.from("audit_log").select("at, actor_name, actor_email, actor_role, action, summary, app_no, startup, details")
       .order("at", { ascending: false }).limit(AUDIT_LIMIT),
+    admin.from("bdd_assignments").select("application_id, partner_id, assigned_at, active"),
+    admin.from("bdd_meetings").select("application_id, starts_at, status, transcript_status, join_url").order("starts_at", { ascending: true }),
+    admin.from("bdd_reports").select("application_id, partner_id, outcome, recommended_amount, observations, status, submitted_at, decision, decision_note, decided_at"),
   ]);
   if (apps.error) { console.error("export", apps.error.message); return json({ error: "Could not read applications." }, 500); }
 
   const staff: Record<string, string> = {};
   (staffRes.data || []).forEach((s: { user_id: string; full_name: string | null; email: string }) => { staff[s.user_id] = s.full_name || s.email; });
+
+  const byApp = <T extends { application_id: string }>(rows: T[] | null) => {
+    const m: Record<string, T[]> = {};
+    (rows || []).forEach((x) => { (m[x.application_id] ||= []).push(x); });
+    return m;
+  };
+  const assignBy = byApp(bddAssign.data), meetBy = byApp(bddMeet.data), repBy = byApp(bddRep.data);
 
   const applications = (apps.data || []).map((a) => {
     const r = one(a.reviews) || {};
@@ -63,6 +73,17 @@ Deno.serve(async (req) => {
       })),
       // A draft is private to the startup, so only its status is exported until it is submitted.
       detailed: d ? (submitted ? d : { status: d.status }) : null,
+      bdd: {
+        partners: (assignBy[a.id] || []).filter((x) => x.active).map((x) => staff[x.partner_id] ?? null).filter(Boolean),
+        meetings: (meetBy[a.id] || []).map((m) => ({ starts_at: m.starts_at, status: m.status, transcript: m.transcript_status })),
+        report: (() => {
+          const x = (repBy[a.id] || [])[0];
+          return x ? {
+            partner: x.partner_id ? staff[x.partner_id] ?? null : null, outcome: x.outcome, recommended_amount: x.recommended_amount,
+            observations: x.observations, status: x.status, submitted_at: x.submitted_at, decision: x.decision, decision_note: x.decision_note, decided_at: x.decided_at,
+          } : null;
+        })(),
+      },
     };
   });
   return json({ generated_at: new Date().toISOString(), staff, applications, audit: auditRes.data || [] });

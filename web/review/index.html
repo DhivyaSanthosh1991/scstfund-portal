@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>Review Pipeline — TN SC/ST Startup Fund</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -160,7 +163,7 @@ const OUTCOMES={funded:{label:'Funded',color:'var(--ok)'},msme:{label:'Referred 
 const PARAMS=[['businessModel','Business model'],['revenue','Revenue'],['scalability','Scope of industry & scalability'],['team','Founding team strength']];
 const STAGE_TYPES=[['','Select'],['idea','Idea stage'],['prototype','Prototype'],['early','Early stage'],['growth','Growth stage']];
 const DD_STATUS=[['','Not started'],['progress','In progress'],['done','Completed']];
-const DOC_LABELS={dpiit_certificate:'DPIIT certificate',pitch_deck:'Pitch deck',incorporation:'Certificate of incorporation',cap_table:'Shareholding pattern / cap table',financials:'Financial statements',quotation:'Capex quotation',loi:'LOI / testimonial',other:'Other',im:'Investment Memorandum',term_sheet:'Term sheet',ldd:'LDD report',fdd:'FDD report',ssha:'SSHA'};
+const DOC_LABELS={dpiit_certificate:'DPIIT certificate',pitch_deck:'Pitch deck',incorporation:'Certificate of incorporation',cap_table:'Shareholding pattern / cap table',financials:'Financial statements',quotation:'Capex quotation',loi:'LOI / testimonial',other:'Other',im:'Investment Memorandum',term_sheet:'Term sheet',ldd:'LDD report',fdd:'FDD report',ssha:'SSHA',bdd_report:'BDD partner report'};
 const LATE_DAYS=21;
 
 let sb=null,user=null,staff=null,staffList={};
@@ -168,6 +171,8 @@ let apps=[],loaded=false,loadErr='';
 let ui={filter:'active',q:'',openId:null,tab:'workflow',pending:null,expanded:{},reopenOpen:false,view:'pipeline'};
 let authStep='email',authEmail='',authBusy=false,authMsg='';
 let log=[],logFor=null;
+let bdd={},bddSum={},tview=null;
+let partners={rows:[],inv:[],counts:{},loaded:false,err:'',form:{email:'',name:'',firm:''},busy:false};
 const queues={};
 
 /* ---------- helpers ---------- */
@@ -199,13 +204,35 @@ async function loadAll(){
   const {data,error}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*), notifications(*), detailed_applications(*)').eq('status','submitted').order('submitted_at',{ascending:false});
   if(error){loadErr='Could not load applications. Reload the page to try again.';loaded=true;renderAll();return;}
   apps=(data||[]).map(a=>{a.review=one(a.reviews)||{};delete a.reviews;a.detailed=one(a.detailed_applications)||null;delete a.detailed_applications;(a.founders||[]).sort((x,y)=>x.position-y.position);return a;});
-  loaded=true;loadErr='';renderAll();
+  loaded=true;loadErr='';renderAll();loadBddSummary();
+}
+async function loadBddSummary(){
+  const [as,rp]=await Promise.all([sb.from('bdd_assignments').select('application_id,active'),sb.from('bdd_reports').select('application_id,status')]);
+  const m={};(as.data||[]).forEach(x=>{if(x.active){(m[x.application_id]=m[x.application_id]||{n:0}).n++;}});
+  (rp.data||[]).forEach(x=>{(m[x.application_id]=m[x.application_id]||{n:0}).report=x.status;});
+  bddSum=m;renderAll();
 }
 async function reloadOne(id){
   const {data}=await sb.from('applications').select('*, founders(*), documents(*), reviews(*), notifications(*), detailed_applications(*)').eq('id',id).single();
   if(data){data.review=one(data.reviews)||{};delete data.reviews;data.detailed=one(data.detailed_applications)||null;delete data.detailed_applications;const i=apps.findIndex(a=>a.id===id);if(i>=0)apps[i]=data;else apps.unshift(data);}
 }
-async function loadStaff(){const {data}=await sb.from('staff').select('user_id,full_name,email');(data||[]).forEach(s=>{staffList[s.user_id]=s.full_name||s.email;});}
+async function loadStaff(){const {data}=await sb.from('staff').select('user_id,full_name,email,role');partners.rows=(data||[]).filter(s=>s.role==='bdd_partner');(data||[]).forEach(s=>{staffList[s.user_id]=s.full_name||s.email;});}
+async function loadBdd(id){
+  const [as,ms,rp]=await Promise.all([
+    sb.from('bdd_assignments').select('partner_id,assigned_at,active').eq('application_id',id),
+    sb.from('bdd_meetings').select('id,topic,starts_at,duration_min,join_url,status,transcript_status,transcript_at').eq('application_id',id).order('starts_at',{ascending:false}),
+    sb.from('bdd_reports').select('*').eq('application_id',id).maybeSingle()]);
+  bdd[id]={assign:(as.data||[]).filter(x=>x.active),meetings:ms.data||[],report:rp.data||null,loaded:true};
+  if(ui.openId===id)renderAll();
+}
+async function loadPartners(){
+  partners.err='';
+  const [rows,inv,asg]=await Promise.all([sb.from('staff').select('user_id,full_name,email,role'),sb.from('bdd_invites').select('*'),sb.from('bdd_assignments').select('partner_id,active')]);
+  if(rows.error||inv.error){partners.err='Could not load the partner list. Try again.';partners.loaded=true;renderAll();return;}
+  partners.rows=(rows.data||[]).filter(s=>s.role==='bdd_partner');partners.inv=inv.data||[];
+  partners.counts={};(asg.data||[]).forEach(x=>{if(x.active)partners.counts[x.partner_id]=(partners.counts[x.partner_id]||0)+1;});
+  partners.loaded=true;renderAll();
+}
 
 // Writes to the review row are serialised per application and guarded by
 // updated_at so two reviewers cannot silently overwrite each other.
@@ -225,6 +252,7 @@ async function addLog(a,text){
   if(!error&&logFor===a.id)loadLog(a.id,true);
 }
 async function loadLog(id,force){
+  loadBdd(id);
   if(logFor===id&&!force)return;
   const {data}=await sb.from('activity').select('*').eq('application_id',id).order('at',{ascending:false}).limit(80);
   log=data||[];logFor=id;if(ui.openId===id)renderAll();
@@ -257,7 +285,12 @@ function nextAction(a){
     case 'screening':return 'Check eligibility, then select or reject';
     case 'detailed':return mailPending(a)?'Send the selection email to the applicant':'Awaiting the detailed application from the startup';
     case 'detailed_review':return 'Review the detailed application, then send to BDD or reject';
-    case 'bdd':return !b.sharedOn?'Share referral with BDD partner':!b.imReceivedOn?'Awaiting IM from BDD partner':'Send IM to Investment Committee';
+    case 'bdd':{const x=bddSum[a.id]||{n:0};
+      if(x.report==='submitted')return 'Review the BDD partner\'s report and confirm';
+      if(x.report==='returned')return 'Sent back. Waiting for the BDD partner to resubmit';
+      if(b.imReceivedOn)return 'Send IM to Investment Committee';
+      if(x.n>0||b.sharedOn)return 'Awaiting the BDD partner\'s report';
+      return 'Assign a BDD partner';}
     case 'ic':return 'IC decision pending';
     case 'psc':return 'PSC decision pending';
     case 'term_sheet':return !t.preparedOn?'Awaiting term sheet from LDD partner':!t.sharedOn?'Share term sheet with startup':'Awaiting startup response';
@@ -384,7 +417,8 @@ function header(){
 }
 function viewTabs(){
   if(!isAdmin())return '';
-  return `<div class="views" role="tablist"><button class="view ${ui.view!=='audit'?'on':''}" data-view="pipeline" role="tab" aria-selected="${ui.view!=='audit'}">Applications</button><button class="view ${ui.view==='audit'?'on':''}" data-view="audit" role="tab" aria-selected="${ui.view==='audit'}">Audit trail</button></div>`;
+  const t=(k,l)=>`<button class="view ${ui.view===k?'on':''}" data-view="${k}" role="tab" aria-selected="${ui.view===k}">${l}</button>`;
+  return `<div class="views" role="tablist">${t('pipeline','Applications')}${t('partners','BDD partners')}${t('audit','Audit trail')}</div>`;
 }
 function renderMain(){
   const m=$('main');
@@ -392,8 +426,9 @@ function renderMain(){
   if(!user){m.innerHTML=header()+authView();return;}
   if(staff===undefined&&accessErr){m.innerHTML=header()+`<div class="state"><h2>Could not load</h2><p>${esc(accessErr)}</p><button class="btn" data-retry-access>Try again</button></div>`;return;}
   if(staff===null){m.innerHTML=header()+`<div class="state">Checking access…</div>`;return;}
-  if(staff===false){m.innerHTML=header()+`<div class="state"><h2>No access</h2><p>${esc(user.email)} is not on the StartupTN fund team list. Ask an admin to add you, then sign in again.</p></div>`;return;}
+  if(staff===false){m.innerHTML=header()+`<div class="state"><h2>No access</h2><p>${esc(user.email)} is not on the StartupTN fund team list. Ask an admin to add you, then sign in again. BDD partners sign in at <a href="../bdd/">/bdd/</a> instead.</p></div>`;return;}
   if(ui.view==='audit'&&isAdmin()){m.innerHTML=header()+viewTabs()+auditView();return;}
+  if(ui.view==='partners'&&isAdmin()){m.innerHTML=header()+viewTabs()+partnersView();return;}
   const active=apps.filter(a=>R(a).status==='active');
   const count=k=>active.filter(a=>R(a).stage===k).length;
   const out=k=>apps.filter(a=>R(a).status===k).length;
@@ -556,10 +591,7 @@ function stepBody(a,key){
         <div class="grid">${fArea(a,'screening.notes','Internal notes (not shared with the applicant)')}</div>`;}
     case 'detailed':return `<p class="hint" style="margin:0">${mailPending(a)?'The startup has been selected but has not been told yet. Use <b>Send email</b> above. The detailed form opens for them after the email is sent.':'The startup has been emailed. It can fill in the detailed application by signing in at the application page with the same email. This step completes by itself when the startup submits the form.'}</p>`;
     case 'detailed_review':return `<p class="hint" style="margin:0">The startup submitted its detailed application on ${fmtDate(a.detailed&&a.detailed.submitted_at)}. Read it in the <b>Application</b> tab, then record your review.</p><div class="grid">${fArea(a,'detailedReview.notes','Review notes')}</div>`;
-    case 'bdd':return `<div class="grid">${fText(a,'bdd.partner','BDD partner')}${fText(a,'bdd.sharedOn','Shared with partner on',{type:'date'})}
-        ${fText(a,'bdd.dueOn','IM due on',{type:'date'})}${fText(a,'bdd.imReceivedOn','IM received on',{type:'date'})}
-        ${packetBox(a,'bdd','Referral packet for the BDD partner')}${fFile(a,'im','Investment Memorandum from BDD partner')}
-        ${fNum(a,'bdd.recommendedAmount','Funding recommended in IM (₹)')}${fArea(a,'bdd.observations','Key observations and scope for funding from the IM')}</div>`;
+    case 'bdd':return bddBody(a);
     case 'ic':return `<div class="grid">${fText(a,'ic.meetingDate','IC meeting date',{type:'date'})}<div class="f">${fCheck(a,'ic.discussedWithStartup','Discussed with the startup')}</div>${fArea(a,'ic.remarks','IC remarks')}</div>`;
     case 'psc':return `<div class="grid">${fText(a,'psc.meetingDate','PSC meeting date',{type:'date'})}${fNum(a,'psc.approvedAmount','Sanctioned amount (₹)')}
         <div class="f wide">${fCheck(a,'psc.discussedWithStartup','Discussed with the startup')}</div>${fArea(a,'psc.remarks','PSC remarks and conditions')}</div>`;
@@ -576,6 +608,30 @@ function stepBody(a,key){
   }
   return '';
 }
+function bddBody(a){
+  const x=bdd[a.id]||{assign:[],meetings:[],report:null,loaded:false};const cur=R(a).stage==='bdd'&&R(a).status==='active';
+  const nm=id=>esc(staffList[id]||'Partner');
+  const assigned=new Set(x.assign.map(y=>y.partner_id));
+  const pick=partners.rows.filter(p=>!assigned.has(p.user_id));
+  const pa=`<div class="eyebrow" style="margin-bottom:8px">BDD partners on this startup</div>
+    ${x.assign.length?`<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">${x.assign.map(y=>`<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line-soft);border-radius:var(--r);padding:8px 12px"><span>${nm(y.partner_id)} <span class="hint">· assigned ${fmtDate(y.assigned_at)}</span></span>${cur?`<button class="btn btn-sm btn-quiet" data-act="bdd-unassign" data-uid="${esc(y.partner_id)}">Remove</button>`:''}</div>`).join('')}</div>`:`<p class="hint" style="margin:0 0 10px">${x.loaded?'No partner assigned yet.':'Loading…'}</p>`}
+    ${cur?(pick.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="min-width:220px"><span>Assign a partner</span><select id="bdd-pick">${pick.map(p=>`<option value="${esc(p.user_id)}">${esc(p.full_name||p.email)}</option>`).join('')}</select></label><button class="btn btn-primary" data-act="bdd-assign">Assign</button></div>
+      <p class="hint" style="margin:6px 0 0">The partner signs in at <span class="mono">/bdd/</span> and sees only the startups assigned to them.</p>`
+      :`<p class="hint" style="margin:0">${partners.rows.length?'Every partner is already assigned.':'No BDD partners yet.'}${isAdmin()?' Add one under the <b>BDD partners</b> tab.':' Ask an admin to add a BDD partner.'}</p>`):''}`;
+  const ms=x.meetings.length?`<div class="eyebrow" style="margin:16px 0 8px">Zoom meetings</div><div style="display:flex;flex-direction:column;gap:6px">${x.meetings.map(m=>`<div style="border:1px solid var(--line-soft);border-radius:var(--r);padding:8px 12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <span><b>${esc(m.topic)}</b> <span class="hint">· ${esc(new Date(m.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}))} IST · ${esc(m.status)}</span>${m.join_url&&m.status!=='cancelled'?` · <a href="${esc(m.join_url)}" target="_blank" rel="noopener">Zoom link</a>`:''}</span>
+      <span style="display:flex;gap:6px;align-items:center">${m.transcript_status==='ready'?`<button class="btn btn-sm" data-act="bdd-tview" data-mid="${esc(m.id)}">Read transcript</button>`:`<span class="hint">${m.transcript_status==='waiting'?'Transcript in progress':m.transcript_status==='unavailable'?'No transcript':''}</span>${m.status==='scheduled'&&new Date(m.starts_at)<new Date()?`<button class="btn btn-sm" data-act="bdd-tfetch" data-mid="${esc(m.id)}">Get transcript</button>`:''}`}</span></div>`).join('')}</div>`:'';
+  const r=x.report;const doc=r&&(a.documents||[]).find(d=>d.id===r.report_doc_id);
+  const rp=r?`<div class="eyebrow" style="margin:16px 0 8px">Partner's outcome and report</div>
+    <dl class="kv"><dt>Recommendation</dt><dd><b>${esc({selected:'Select for funding',rejected:'Reject',deferred:'Defer'}[r.outcome]||r.outcome)}</b> <span class="pill" style="--pc:${r.status==='confirmed'?'var(--ok)':r.status==='returned'?'var(--danger)':'var(--p2)'}">${esc({submitted:'Awaiting your decision',confirmed:'Confirmed',returned:'Sent back to partner'}[r.status]||r.status)}</span></dd>
+    <dt>By</dt><dd>${esc(staffList[r.partner_id]||'—')} · ${fmtDate(r.submitted_at)}</dd>
+    ${r.outcome==='selected'?`<dt>Funding recommended</dt><dd class="mono">${inr(r.recommended_amount)}</dd>`:''}
+    <dt>Key observations</dt><dd>${esc(r.observations)}</dd><dt>Report</dt><dd>${doc?fileLink(doc.path,doc.file_name,doc.size_bytes):'—'}</dd>
+    ${r.decision?`<dt>Your decision</dt><dd>${esc({accepted:'Accepted, moved to IC',rejected:'Rejected',returned:'Sent back'}[r.decision]||r.decision)}${r.decision_note?' · '+esc(r.decision_note):''} <span class="hint">${fmtDate(r.decided_at)}</span></dd>`:''}</dl>`:'';
+  const manual=`<details style="margin-top:16px"><summary class="hint" style="cursor:pointer">Record the IM manually (partner worked outside the portal)</summary><div class="grid" style="margin-top:10px">${fText(a,'bdd.partner','BDD partner')}${fText(a,'bdd.imReceivedOn','IM received on',{type:'date'})}
+      ${fFile(a,'im','Investment Memorandum from BDD partner')}${fNum(a,'bdd.recommendedAmount','Funding recommended in IM (₹)')}${fArea(a,'bdd.observations','Key observations and scope for funding from the IM')}</div></details>`;
+  return pa+ms+rp+(cur?manual:'');
+}
 function stepActions(a,key){
   const d=D(a),b=d.bdd||{},ic=d.ic||{},ps=d.psc||{},t=d.termSheet||{},dd=d.dd||{},ss=d.ssha||{},r=d.release||{};
   const A=(act,label,cls,ok,hint='')=>({act,label,cls,ok:!!ok,hint});
@@ -584,7 +640,9 @@ function stepActions(a,key){
       return [A('sc_select','Select for the detailed application','btn-primary',all,'Tick all five checks to select.'),A('sc_reject','Reject','btn-danger',true)];}
     case 'detailed':return [];
     case 'detailed_review':return [A('dr_bdd','Approve — send to BDD','btn-primary',true),A('dr_reject','Reject','btn-danger',true)];
-    case 'bdd':return [A('b_ic','Send IM to Investment Committee','btn-primary',!!b.imReceivedOn,'Enter the date the IM was received.')];
+    case 'bdd':{const x=bdd[a.id],rp=x&&x.report;
+      if(rp&&rp.status==='submitted')return [A('bdd_accept','Accept: send to Investment Committee','btn-primary',true),A('bdd_return','Send back to partner','',true),A('bdd_reject','Reject the startup','btn-danger',true)];
+      return [A('b_ic','Send IM to Investment Committee','btn-primary',!!b.imReceivedOn,'Enter the date the IM was received, or wait for the partner\'s report.')];}
     case 'ic':return [A('ic_psc','Recommend to PSC','btn-primary',!!ic.meetingDate,'Enter the IC meeting date.'),A('ic_reject','Reject','btn-danger',true)];
     case 'psc':return [A('psc_ok','Approve startup','btn-primary',!!ps.meetingDate&&!!ps.approvedAmount,'Enter the PSC meeting date and sanctioned amount.'),A('psc_reject','Reject','btn-danger',true)];
     case 'term_sheet':return [A('ts_ok','Startup accepted the term sheet','btn-primary',!!t.sharedOn,'Enter the date the term sheet was shared.'),A('ts_no','Startup declined','btn-danger',true)];
@@ -600,6 +658,9 @@ const ASK={
   dr_reject:{title:'Reason for rejection',text:true},
   ic_reject:{title:'IC reason for rejection',text:true},psc_reject:{title:'PSC reason for rejection',text:true},
   ts_no:{title:'Reason the startup declined',text:true,optional:true},ssha_no:{title:'Reason the startup declined',text:true,optional:true},
+  bdd_accept:{title:'Note (needed only if the partner did not recommend selection)',text:true,optional:true},
+  bdd_return:{title:'What should the partner fix or add?',text:true},
+  bdd_reject:{title:'Reason for rejection after BDD',text:true},
   any_reject:{title:'Committee decision',body:true,text:true}
 };
 function pendingBox(a,step){
@@ -669,7 +730,7 @@ function renderDrawer(){
       <div style="margin-top:10px">${closed?`<span class="pill" style="--pc:${o?o.color:'var(--muted)'}">${esc(o?o.label:'Closed')}</span>`:`<span class="pill" style="--pc:${PHASES[st.phase].color}"><span class="ph">P${st.phase}</span>${esc(st.title)}</span> <span class="hint">${esc(nextAction(a))}</span>`}</div>
       <div class="tabs" role="tablist"><button class="tab ${ui.tab==='workflow'?'on':''}" data-tab="workflow" role="tab" aria-selected="${ui.tab==='workflow'}">Workflow</button><button class="tab ${ui.tab==='application'?'on':''}" data-tab="application" role="tab" aria-selected="${ui.tab==='application'}">Application</button></div>
     </div>
-    <div class="d-body">${ui.tab==='application'?appView(a):workflowView(a)}</div></aside></div>`;
+    <div class="d-body">${ui.tab==='application'?appView(a):workflowView(a)}</div></aside></div>${tview?`<div style="position:fixed;inset:0;background:rgba(10,14,22,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="width:min(820px,100%);max-height:92vh;overflow:auto" role="dialog" aria-label="Transcript"><div class="card-h"><span>${esc(tview.title)}</span><button class="btn btn-sm btn-quiet" data-act="tclose">Close</button></div>${tview.text==null?'<p class="hint">Loading…</p>':`<div style="white-space:pre-wrap;word-break:break-word;font-family:var(--font-mono);font-size:12.5px;max-height:60vh;overflow:auto;background:var(--bg);border:1px solid var(--line-soft);border-radius:var(--r);padding:12px">${esc(tview.text)}</div>`}</div></div>`:''}`;
 }
 
 /* ---------- workflow moves ---------- */
@@ -708,6 +769,7 @@ async function runAct(a,act,reason,body){
     case 'sc_reject':return screenRpc(a,'rejected',reason);
     case 'dr_bdd':return moveTo(a,'bdd','Detailed application approved — sent to BDD');
     case 'dr_reject':return closeAs(a,'rejected',reason,'Rejected after detailed review: '+reason);
+    case 'bdd_accept':case 'bdd_return':case 'bdd_reject':return bddDecide(a,act,reason);
     case 'b_ic':return moveTo(a,'ic','IM sent to the Investment Committee');
     case 'ic_psc':return moveTo(a,'psc','IC recommended to PSC',{ic:{decision:'psc',at,by}});
     case 'ic_reject':return closeAs(a,'rejected','IC: '+reason,'Rejected by IC: '+reason,{ic:{decision:'rejected',at,by}});
@@ -722,12 +784,67 @@ async function runAct(a,act,reason,body){
     case 'any_reject':return closeAs(a,'rejected',body+': '+reason,`Rejected by ${body}: ${reason}`);
   }
 }
+async function bddDecide(a,act,note){
+  const action={bdd_accept:'accept',bdd_return:'return',bdd_reject:'reject'}[act];
+  const {error}=await sb.rpc('bdd_decide',{p_app:a.id,p_action:action,p_note:note||null});
+  if(error){toast(/note|did not recommend|sent back|not at the BDD|not submitted/i.test(error.message)?error.message:'Could not record the decision. Reload and try again.');return;}
+  await reloadOne(a.id);loadLog(a.id,true);loadBddSummary();
+  toast({accept:'Report accepted. Moved to the Investment Committee.',reject:'Rejected after BDD.',return:'Sent back to the partner.'}[action]);renderAll();
+}
+async function bddAssign(a,pid,on){
+  const {error}=await sb.rpc(on?'bdd_assign':'bdd_unassign',{p_app:a.id,p_partner:pid});
+  if(error){toast('Could not update the assignment. Reload and try again.');return;}
+  await loadBdd(a.id);loadBddSummary();loadLog(a.id,true);toast(on?'Partner assigned.':'Partner removed.');
+}
+async function bddTranscript(id){
+  const m=Object.values(bdd).flatMap(x=>x.meetings).find(y=>y.id===id);
+  tview={title:(m&&m.topic)||'Transcript',text:null};renderAll();
+  const {data,error}=await sb.rpc('bdd_transcript',{p_meeting:id});
+  if(!tview)return;tview.text=error?'Could not load the transcript.':(data||'(empty)');renderAll();
+}
+async function bddFetchTranscript(a,id){
+  toast('Asking Zoom for the transcript…');
+  const {data,error}=await sb.functions.invoke('bdd-meeting',{body:{action:'transcript',meeting_id:id}});
+  let msg='';if(error){try{const j=await error.context.json();msg=j&&j.error||'';}catch(_){}}else if(!data||!data.ok)msg=(data&&data.error)||'';
+  if(error||!data||!data.ok){toast(msg||'Could not reach Zoom. Try again.');return;}
+  toast(data.transcript==='ready'?'Transcript saved.':data.transcript==='waiting'?'Zoom has not finished the transcript yet.':'Zoom produced no transcript for this meeting.');
+  await loadBdd(a.id);
+}
+async function invitePartner(){
+  const f=partners.form;const em=(f.email||'').trim().toLowerCase();
+  if(!/^\S+@\S+\.\S+$/.test(em)){toast('Enter a valid email address.');return;}
+  if(!(f.name||'').trim()){toast('Enter the partner\'s name.');return;}
+  partners.busy=true;renderAll();
+  const {error}=await sb.rpc('bdd_invite',{p_email:em,p_name:f.name.trim(),p_firm:(f.firm||'').trim()||null});
+  partners.busy=false;
+  if(error){toast(/already belongs|valid email|name/i.test(error.message)?error.message:'Could not add the partner. Try again.');renderAll();return;}
+  partners.form={email:'',name:'',firm:''};toast('Added. Ask them to sign in at /bdd/ with that email.');await loadPartners();
+}
+async function removePartner(uid){
+  const {error}=await sb.rpc('bdd_remove_partner',{p_user:uid});
+  if(error){toast('Could not remove the partner.');return;}
+  toast('Partner removed.');await loadStaff();await loadPartners();
+}
+function partnersView(){
+  const f=partners.form;
+  const inv=Object.fromEntries(partners.inv.map(i=>[i.email,i]));
+  const claimed=new Set(partners.rows.map(p=>(p.email||'').toLowerCase()));
+  const rows=partners.rows.map(p=>{const i=inv[(p.email||'').toLowerCase()]||{};return `<tr><td>${esc(p.full_name||p.email)}${i.firm?'<div class="hint">'+esc(i.firm)+'</div>':''}</td><td>${esc(p.email)}</td><td><span class="pill" style="--pc:var(--ok)">Signed in</span></td><td class="num">${partners.counts[p.user_id]||0}</td><td><button class="btn btn-sm btn-quiet" data-act="p-remove" data-uid="${esc(p.user_id)}">Remove</button></td></tr>`;});
+  const pend=partners.inv.filter(i=>!claimed.has(i.email)).map(i=>`<tr><td>${esc(i.full_name||i.email)}${i.firm?'<div class="hint">'+esc(i.firm)+'</div>':''}</td><td>${esc(i.email)}</td><td><span class="pill" style="--pc:var(--warn)">Invited, not signed in yet</span></td><td class="num">0</td><td></td></tr>`);
+  return `<div class="card"><div class="card-h">Add a BDD partner</div>
+    <div class="grid"><label class="f"><span>Name</span><input id="p-name" value="${esc(f.name)}"></label><label class="f"><span>Email</span><input id="p-email" type="email" value="${esc(f.email)}"></label>
+    <label class="f wide"><span>Firm (optional)</span><input id="p-firm" value="${esc(f.firm)}"></label></div>
+    <div style="margin-top:12px"><button class="btn btn-primary" data-act="p-invite" ${partners.busy?'disabled':''}>${partners.busy?'Adding…':'Add partner'}</button></div>
+    <p class="hint" style="margin:10px 0 0">Each person gets their own login. They sign in at <span class="mono">/bdd/</span> with this email and a one-time code. They see only the startups you assign to them, and everything they do appears in the audit trail under their name.</p></div>
+    <div class="card" style="margin-top:16px"><div class="card-h">Partners</div>${partners.err?`<div class="error">${esc(partners.err)}</div>`:''}
+    ${!partners.loaded?'<p class="hint">Loading…</p>':rows.length+pend.length?`<div class="tbl-wrap"><table><thead><tr><th>Partner</th><th>Email</th><th>Status</th><th style="text-align:right">Startups</th><th></th></tr></thead><tbody>${rows.join('')}${pend.join('')}</tbody></table></div>`:'<p class="hint">No partners yet.</p>'}</div>`;
+}
 async function copyPacket(a,kind){
   const txt=kind==='bdd'?bddPacket(a):lddPacket(a);
   try{await navigator.clipboard.writeText(txt);toast('Packet copied. Paste it into your email to the partner.');addLog(a,kind==='bdd'?'Referral packet copied for BDD partner':'Referral packet copied for LDD partner');}
   catch(_){toast('Copy is blocked. Open the preview and select the text.');}
 }
-function closeDrawer(){ui.openId=null;ui.pending=null;ui.expanded={};ui.reopenOpen=false;ui.tab='workflow';renderAll();}
+function closeDrawer(){tview=null;ui.openId=null;ui.pending=null;ui.expanded={};ui.reopenOpen=false;ui.tab='workflow';renderAll();}
 
 /* ---------- events ---------- */
 document.addEventListener('submit',async e=>{
@@ -748,7 +865,7 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('click',async e=>{
   if(e.target.id==='overlay'){closeDrawer();return;}
   if(e.target.closest('[data-retry-access]')){if(user){staff=null;accessErr='';renderAll();checkAccess(user);}return;}
-  const vw=e.target.closest('[data-view]');if(vw){if(vw.dataset.view==='audit')enterAudit();else{ui.view='pipeline';renderAll();}return;}
+  const vw=e.target.closest('[data-view]');if(vw){if(vw.dataset.view==='audit')enterAudit();else if(vw.dataset.view==='partners'){ui.view='partners';ui.openId=null;renderAll();loadPartners();}else{ui.view='pipeline';renderAll();}return;}
   const oa=e.target.closest('[data-openapp]');if(oa){const id=oa.dataset.openapp;if(byId(id)){ui.view='pipeline';ui.openId=id;ui.pending=null;ui.expanded={};ui.tab='workflow';log=[];logFor=null;renderAll();loadLog(id);}else toast('That application is not in the list (it may not be submitted).');return;}
   const f=e.target.closest('[data-filter]');if(f){ui.filter=f.dataset.filter;renderAll();return;}
   const o=e.target.closest('[data-open]');if(o){ui.openId=o.dataset.open;ui.pending=null;ui.expanded={};ui.tab='workflow';log=[];logFor=null;renderAll();loadLog(ui.openId);return;}
@@ -765,6 +882,13 @@ document.addEventListener('click',async e=>{
     case 'aud-more':await loadAudit(false);return;
     case 'aud-csv':auditCsv();return;
     case 'close':closeDrawer();return;
+    case 'tclose':tview=null;renderAll();return;
+    case 'p-invite':invitePartner();return;
+    case 'p-remove':removePartner(b.dataset.uid);return;
+    case 'bdd-assign':{const el=$('bdd-pick');if(a&&el&&el.value)bddAssign(a,el.value,true);return;}
+    case 'bdd-unassign':if(a)bddAssign(a,b.dataset.uid,false);return;
+    case 'bdd-tview':bddTranscript(b.dataset.mid);return;
+    case 'bdd-tfetch':if(a)bddFetchTranscript(a,b.dataset.mid);return;
     case 'copy':if(a)copyPacket(a,b.dataset.kind);return;
     case 'send_mail':if(a)sendMail(a);return;
     case 'cancel':ui.pending=null;renderAll();return;
@@ -797,6 +921,7 @@ document.addEventListener('pointerup',()=>{pointerDown=false;if(renderWaiting){r
 document.addEventListener('pointercancel',()=>{pointerDown=false;},true);
 document.addEventListener('input',e=>{
   if(e.target.id==='q'){ui.q=e.target.value;preserve(renderMain);return;}
+  if(e.target.id==='p-email'||e.target.id==='p-name'||e.target.id==='p-firm'){partners.form[e.target.id.slice(2)]=e.target.value;return;}
   if(e.target.dataset&&e.target.dataset.aud==='q'){aud.f.q=e.target.value;clearTimeout(audTimer);audTimer=setTimeout(()=>loadAudit(true),400);}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.openId)closeDrawer();});

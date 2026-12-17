@@ -502,5 +502,190 @@ console.log('Review: detailed answers and audit trail');
   }
 }
 
+// ================= REVIEW: BDD STEP =================
+console.log('Review: BDD partners, report decision, partners tab');
+{
+  const now = new Date().toISOString();
+  const tables = {
+    staff: [{ user_id: 'u-staff', email: 's@startuptn.in', full_name: 'Priya', role: 'admin' },
+            { user_id: 'u-p1', email: 'p1@bdd.in', full_name: 'Anand Advisors', role: 'bdd_partner' }],
+    applications: [{ id: 'B1', status: 'submitted', fy: FY, app_no: 'SCST-2026-0007', legal_name: 'Cauvery Foods', applicant_name: 'Owner', mobile: '9', district: 'Salem', submitted_at: now, applicant_email: 'o@x.in',
+      revenue_history: [], funds_raised: [], utilisation: [], milestones: [], ask_amount: 1, consent_at: now }],
+    founders: [], documents: [{ id: 'RD1', application_id: 'B1', kind: 'bdd_report', path: 'bdd/B1/r.pdf', file_name: 'r.pdf', uploaded_by_staff: true }],
+    reviews: [{ application_id: 'B1', stage: 'bdd', status: 'active', stage_since: now, data: {}, updated_at: now }],
+    activity: [], notifications: [], bdd_assignments: [], bdd_meetings: [], bdd_reports: [], bdd_invites: [{ email: 'p1@bdd.in', full_name: 'Anand Advisors', firm: 'Anand & Co' }, { email: 'new@bdd.in', full_name: 'New Person' }]
+  };
+  const calls = [];
+  const rpc = async (name, args, t) => {
+    calls.push([name, args]);
+    if (name === 'bdd_assign') { t.bdd_assignments.push({ application_id: args.p_app, partner_id: args.p_partner, assigned_at: now, active: true }); return { data: null, error: null }; }
+    if (name === 'bdd_unassign') { t.bdd_assignments.forEach(x => { if (x.partner_id === args.p_partner) x.active = false; }); return { data: null, error: null }; }
+    if (name === 'bdd_decide') {
+      if (args.p_action === 'return' && !args.p_note) return { error: { message: 'Enter a note' } };
+      const r = t.reviews[0], b = t.bdd_reports[0];
+      if (args.p_action === 'accept') { r.stage = 'ic'; b.status = 'confirmed'; b.decision = 'accepted'; }
+      if (args.p_action === 'return') { b.status = 'returned'; b.decision = 'returned'; b.decision_note = args.p_note; }
+      return { data: null, error: null };
+    }
+    if (name === 'bdd_invite') { t.bdd_invites.push({ email: args.p_email, full_name: args.p_name, firm: args.p_firm }); return { data: null, error: null }; }
+    if (name === 'bdd_remove_partner') { t.staff = t.staff.filter(x => x.user_id !== args.p_user); return { data: null, error: null }; }
+    if (name === 'bdd_transcript') return { data: '[00:00:01] Anand: Welcome', error: null };
+    return {};
+  };
+  const invoke = async (n, a) => { calls.push(['fn:' + n, a.body]); return { data: { ok: true, transcript: 'ready' }, error: null }; };
+  const mock = makeMock(tables, { user: { id: 'u-staff', email: 's@startuptn.in' }, defaults: {}, rpc, invoke });
+  const { w, d, errors } = await load('review/index.html', mock);
+  await tick(150);
+  ok(/Assign a BDD partner/.test(d.getElementById('main').textContent), 'list says to assign a BDD partner when none is assigned');
+  click(w, d.querySelector('[data-open="B1"]')); await tick(120);
+  ok(!!d.getElementById('bdd-pick') && /Anand Advisors/.test(d.getElementById('bdd-pick').textContent), 'BDD step offers the registered partners');
+  ok(!!d.getElementById('f-bdd-imReceivedOn'), 'manual IM entry is still available as a fallback');
+  click(w, d.querySelector('[data-act="bdd-assign"]')); await tick(150);
+  ok(calls.some(c => c[0] === 'bdd_assign' && c[1].p_app === 'B1' && c[1].p_partner === 'u-p1'), 'assigning calls the database function with the partner');
+  ok(/Anand Advisors/.test(d.querySelector('.drawer').textContent) && !d.getElementById('bdd-pick'), 'the partner now shows as assigned');
+  ok(/Awaiting the BDD partner/.test(d.getElementById('main').textContent), 'list now says it is waiting for the partner');
+  // partner submits a report; fund team reopens the drawer
+  tables.bdd_reports.push({ application_id: 'B1', partner_id: 'u-p1', outcome: 'selected', recommended_amount: 2500000, observations: 'Strong traction', status: 'submitted', submitted_at: now, report_doc_id: 'RD1' });
+  tables.bdd_meetings.push({ id: 'M1', application_id: 'B1', topic: 'BDD discussion', starts_at: new Date(Date.now() - 86400000).toISOString(), duration_min: 60, join_url: 'https://zoom.us/j/1', status: 'held', transcript_status: 'ready' });
+  click(w, d.querySelector('[data-act="close"]')); await tick(30);
+  click(w, d.querySelector('[data-open="B1"]')); await tick(150);
+  const dr = d.querySelector('.drawer').textContent;
+  ok(/Select for funding/.test(dr) && /25,00,000/.test(dr) && /Strong traction/.test(dr) && /Awaiting your decision/.test(dr), 'fund team sees the partner outcome, amount and observations');
+  ok(!!d.querySelector('[data-file="bdd/B1/r.pdf"]'), 'the report file can be opened');
+  ok(!!d.querySelector('[data-act="bdd_accept"]') && !!d.querySelector('[data-act="bdd_return"]') && !!d.querySelector('[data-act="bdd_reject"]'), 'accept, send back and reject are offered');
+  click(w, d.querySelector('[data-act="bdd-tview"]')); await tick(80);
+  ok(/Welcome/.test(d.body.textContent) && !!d.querySelector('[data-act="tclose"]'), 'the Zoom transcript opens');
+  click(w, d.querySelector('[data-act="tclose"]')); await tick(30);
+  click(w, d.querySelector('[data-act="bdd_return"]')); await tick(30);
+  click(w, d.querySelector('[data-act="confirm"]')); await tick(30);
+  ok(!calls.some(c => c[0] === 'bdd_decide'), 'sending back without saying why is not submitted');
+  setVal(w, d.getElementById('pend-text'), 'Add the customer calls');
+  click(w, d.querySelector('[data-act="confirm"]')); await tick(150);
+  ok(calls.some(c => c[0] === 'bdd_decide' && c[1].p_action === 'return' && c[1].p_note === 'Add the customer calls'), 'send back records the note');
+  tables.bdd_reports[0].status = 'submitted'; tables.bdd_reports[0].decision = null;
+  click(w, d.querySelector('[data-act="close"]')); await tick(30);
+  click(w, d.querySelector('[data-open="B1"]')); await tick(150);
+  click(w, d.querySelector('[data-act="bdd_accept"]')); await tick(30);
+  click(w, d.querySelector('[data-act="confirm"]')); await tick(150);
+  ok(calls.some(c => c[0] === 'bdd_decide' && c[1].p_action === 'accept'), 'accepting calls the database function');
+  ok(tables.reviews[0].stage === 'ic', 'accepting moves the startup to the Investment Committee');
+  // partners tab
+  click(w, d.querySelector('[data-act="close"]')); await tick(30);
+  const tab = [...d.querySelectorAll('[data-view]')].find(x => x.dataset.view === 'partners');
+  ok(!!tab, 'admin sees the BDD partners tab');
+  click(w, tab); await tick(150);
+  const pv = d.getElementById('main').textContent;
+  ok(/Anand Advisors/.test(pv) && /Signed in/.test(pv) && /New Person/.test(pv) && /Invited, not signed in yet/.test(pv), 'partners tab lists signed-in and invited partners');
+  setVal(w, d.getElementById('p-name'), 'Second Firm'); setVal(w, d.getElementById('p-email'), 'second@bdd.in');
+  click(w, d.querySelector('[data-act="p-invite"]')); await tick(150);
+  ok(calls.some(c => c[0] === 'bdd_invite' && c[1].p_email === 'second@bdd.in' && c[1].p_name === 'Second Firm'), 'inviting a partner calls the database function');
+  ok(/Second Firm/.test(d.getElementById('main').textContent), 'the new invitation appears in the list');
+  click(w, d.querySelector('[data-act="p-remove"]')); await tick(150);
+  ok(calls.some(c => c[0] === 'bdd_remove_partner' && c[1].p_user === 'u-p1'), 'removing a partner calls the database function');
+  ok(errors.length === 0, 'no script errors in the BDD review step: ' + errors.join(' | '));
+}
+
+// ================= BDD PARTNER PAGE =================
+console.log('BDD partner page');
+{
+  const now = new Date().toISOString();
+  const detail = {
+    application: { id: 'B1', app_no: 'SCST-2026-0007', fy: FY, legal_name: 'Cauvery Foods', sector: 'FoodTech', cin: 'U1', district: 'Salem', applicant_name: 'Owner', ask_amount: 5000000 },
+    review: { stage: 'bdd', status: 'active' },
+    founders: [{ full_name: 'Murugan', designation: 'CEO', community: 'SC', equity_pct: 60, has_control: true, email: 'm@x.in' }],
+    detailed: { status: 'submitted', submitted_at: now, product_description: 'Millet snacks', funding_required: 4000000, fund_use: [{ head: 'Machinery', amount: 3000000 }] },
+    documents: [{ id: 'D1', kind: 'pitch_deck', file_name: 'deck.pdf', path: 'u/B1/deck.pdf', uploaded_at: now }],
+    meetings: [{ id: 'M1', topic: 'BDD discussion', starts_at: new Date(Date.now() - 86400000).toISOString(), duration_min: 60, join_url: 'https://zoom.us/j/1', status: 'scheduled', transcript_status: 'none', has_transcript: false },
+               { id: 'M2', topic: 'Follow-up', starts_at: new Date(Date.now() - 172800000).toISOString(), duration_min: 30, join_url: 'https://zoom.us/j/2', status: 'held', transcript_status: 'ready', has_transcript: true, transcript_at: now }],
+    report: null
+  };
+  const calls = [], uploads = [];
+  const rpc = async (name, args) => {
+    calls.push([name, args]);
+    if (name === 'bdd_whoami') return { data: { role: 'bdd_partner', name: 'Anand Advisors', email: 'p1@bdd.in' }, error: null };
+    if (name === 'bdd_my_startups') return { data: [{ id: 'B1', app_no: 'SCST-2026-0007', legal_name: 'Cauvery Foods', sector: 'FoodTech', fy: FY, open: true, report_status: detail.report ? detail.report.status : null, next_meeting: null }], error: null };
+    if (name === 'bdd_startup') return { data: JSON.parse(JSON.stringify(detail)), error: null };
+    if (name === 'bdd_transcript') return { data: '[00:00:03] Murugan: We started in 2024', error: null };
+    if (name === 'bdd_submit_report') {
+      detail.report = { outcome: args.p_outcome, recommended_amount: args.p_amount, observations: args.p_observations, status: 'submitted', submitted_at: now };
+      if (args.p_path) detail.documents.push({ id: 'D2', kind: 'bdd_report', file_name: args.p_file_name, path: args.p_path, uploaded_at: now });
+      return { data: null, error: null };
+    }
+    return {};
+  };
+  const invoke = async (n, a) => { calls.push(['fn:' + n, a.body]); return { data: a.body.action === 'create' ? { ok: true, meeting_id: 'M3', join_url: 'https://zoom.us/j/3', emailed: true, invited: 3 } : { ok: true, transcript: 'waiting' }, error: null }; };
+  const mock = makeMock({}, { user: { id: 'u-p1', email: 'p1@bdd.in' }, defaults: {}, rpc, invoke });
+  const orig = mock.createClient;
+  mock.createClient = (...a) => { const c = orig(...a); c.storage = { from: () => ({ upload: async (path, file) => { uploads.push([path, file.type]); return { error: null }; }, createSignedUrl: async () => ({ data: { signedUrl: 'https://x' } }) }) }; return c; };
+  const { w, d, errors } = await load('bdd/index.html', mock);
+  await tick(150);
+  ok(/Anand Advisors/.test(d.getElementById('main').textContent) && /Cauvery Foods/.test(d.getElementById('main').textContent), 'partner sees their assigned startup');
+  ok(/Awaiting your report/.test(d.getElementById('main').textContent), 'status tells them a report is due');
+  click(w, d.querySelector('[data-open="B1"]')); await tick(120);
+  const t = d.getElementById('main').textContent;
+  ok(/Murugan/.test(t) && /Millet snacks/.test(t) && /deck\.pdf/.test(t), 'detail shows founders, detailed answers and documents');
+  ok(!/Screening|Review notes|audit/i.test(d.querySelector('.stack').textContent), 'no fund-team internals are shown to the partner');
+  click(w, d.querySelector('[data-file="u/B1/deck.pdf"]')); await tick(50);
+  ok(calls.some(c => c[0] === 'audit_note' && c[1].p_app === 'B1'), 'opening a document is recorded');
+  // transcript
+  click(w, d.querySelector('[data-tview="M2"]')); await tick(80);
+  ok(/We started in 2024/.test(d.body.textContent), 'partner can read a saved transcript');
+  click(w, d.querySelector('[data-act="tclose"]')); await tick(20);
+  click(w, d.querySelector('[data-tfetch="M1"]')); await tick(100);
+  ok(calls.some(c => c[0] === 'fn:bdd-meeting' && c[1].action === 'transcript' && c[1].meeting_id === 'M1'), 'a past meeting offers to fetch its transcript from Zoom');
+  // schedule
+  click(w, d.querySelector('[data-act="schedule"]')); await tick(30);
+  ok(/Choose the date and time/.test(d.getElementById('main').textContent), 'scheduling needs a date and time');
+  setVal(w, d.getElementById('m-start'), '2020-01-01T10:00');
+  click(w, d.querySelector('[data-act="schedule"]')); await tick(30);
+  ok(/future/.test(d.getElementById('main').textContent), 'a time in the past is refused');
+  const fut = new Date(Date.now() + 3 * 86400000); const pad = n => String(n).padStart(2, '0');
+  setVal(w, d.getElementById('m-start'), `${fut.getFullYear()}-${pad(fut.getMonth() + 1)}-${pad(fut.getDate())}T10:30`);
+  setVal(w, d.getElementById('m-extra'), 'not-an-email');
+  click(w, d.querySelector('[data-act="schedule"]')); await tick(30);
+  ok(/Check the email addresses/.test(d.getElementById('main').textContent), 'bad invitee addresses are caught');
+  setVal(w, d.getElementById('m-extra'), 'ic@startuptn.in, x@y.in');
+  click(w, d.querySelector('[data-act="schedule"]')); await tick(150);
+  const mc = calls.find(c => c[0] === 'fn:bdd-meeting' && c[1].action === 'create');
+  ok(mc && mc[1].application_id === 'B1' && /^\d{4}-\d\d-\d\dT.*Z$/.test(mc[1].starts_at) && mc[1].duration_min === 60 && mc[1].extra_emails.length === 2, 'scheduling sends the start time (UTC), length and invitees to the Zoom function');
+  // report
+  click(w, d.querySelector('[data-act="submit-report"]')); await tick(30);
+  ok(/Choose an outcome/.test(d.getElementById('main').textContent), 'report needs an outcome');
+  const radio = d.querySelector('input[name="outcome"][value="selected"]'); radio.checked = true; radio.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(20);
+  click(w, d.querySelector('[data-act="submit-report"]')); await tick(30);
+  ok(/Enter the funding/.test(d.getElementById('main').textContent), 'a selected outcome needs an amount');
+  setVal(w, d.getElementById('r-amount'), '25,00,000');
+  click(w, d.querySelector('[data-act="submit-report"]')); await tick(30);
+  ok(/key observations/.test(d.getElementById('main').textContent), 'report needs observations');
+  setVal(w, d.getElementById('r-obs'), 'Strong traction; audited books pending');
+  click(w, d.querySelector('[data-act="submit-report"]')); await tick(30);
+  ok(/Upload the detailed report/.test(d.getElementById('main').textContent), 'report file is required');
+  const fi = d.getElementById('r-file');
+  const bad = new w.File(['x'], 'notes.docx', { type: 'application/msword' });
+  Object.defineProperty(fi, 'files', { value: [bad], configurable: true }); fi.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(20);
+  click(w, d.querySelector('[data-act="submit-report"]')); await tick(30);
+  ok(/must be a PDF/.test(d.getElementById('main').textContent), 'only PDFs are accepted');
+  const fi2 = d.getElementById('r-file');
+  const pdf = new w.File(['%PDF-1.4'], 'My Report.pdf', { type: 'application/pdf' });
+  Object.defineProperty(fi2, 'files', { value: [pdf], configurable: true }); fi2.dispatchEvent(new w.Event('change', { bubbles: true })); await tick(20);
+  click(w, d.querySelector('[data-act="submit-report"]')); await tick(200);
+  ok(uploads.length === 1 && /^bdd\/B1\/report-\d+-My_Report\.pdf$/.test(uploads[0][0]) && uploads[0][1] === 'application/pdf', 'the PDF is uploaded under bdd/<startup id>/');
+  const sr = calls.find(c => c[0] === 'bdd_submit_report');
+  ok(sr && sr[1].p_outcome === 'selected' && sr[1].p_amount === 2500000 && sr[1].p_app === 'B1' && /^bdd\/B1\//.test(sr[1].p_path), 'the outcome, amount (parsed from 25,00,000), observations and file are submitted');
+  ok(/Submitted on/.test(d.getElementById('main').textContent) || /Update report/.test(d.getElementById('main').textContent), 'after submitting the partner sees the report as submitted');
+  ok(errors.length === 0, 'no script errors on the partner page: ' + errors.join(' | '));
+}
+console.log('BDD partner page: access');
+{
+  const mk = (who) => makeMock({}, { user: { id: 'u-x', email: 'x@y.in' }, defaults: {}, rpc: async (n) => n === 'bdd_whoami' ? { data: who, error: null } : { data: [], error: null } });
+  let r = await load('bdd/index.html', mk(null)); await tick(120);
+  ok(/No access/.test(r.d.getElementById('main').textContent) && /x@y\.in/.test(r.d.getElementById('main').textContent), 'someone who was never invited sees no access');
+  r = await load('bdd/index.html', mk({ role: 'admin', name: 'Priya' })); await tick(120);
+  ok(/for BDD partners/.test(r.d.getElementById('main').textContent) && !!r.d.querySelector('a[href="../review/"]'), 'fund-team staff are pointed to the review page');
+  const m3 = makeMock({}, { user: null, defaults: {}, rpc: async () => ({}) });
+  r = await load('bdd/index.html', m3); await tick(80);
+  ok(!!r.d.getElementById('auth-form') && /invited/.test(r.d.getElementById('main').textContent), 'signed-out visitors see the partner sign-in');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -349,5 +349,205 @@ await as(S, async () => {
   ok(r.rows.map(x => x.action).join() === 'staff.added,staff.role_changed,staff.removed' && r.rows[0].actor_role === 'system', 'team changes are recorded, including ones made directly in the database');
 });
 
+// ---------------------------------------------------------------------
+// BDD partners (stage 4)
+// ---------------------------------------------------------------------
+const P1 = '66666666-6666-6666-6666-666666666666', P2 = '77777777-7777-7777-7777-777777777777';
+await db.exec(`insert into auth.users values ('${P1}','Partner.One@bdd.in'),('${P2}','p2@bdd.in')`);
+await db.exec(`insert into staff(user_id,email,full_name,role) values ('${REV}','rev@startuptn.in','Reviewer Two','reviewer')`);
+await as(S, async () => {
+  const bad = await err(q(`select bdd_invite('not-an-email','X')`));
+  ok(bad && /valid email/.test(bad), 'invite needs a valid email');
+  const noName = await err(q(`select bdd_invite('p2@bdd.in','')`));
+  ok(noName && /name/.test(noName), 'invite needs a name');
+  const clash = await err(q(`select bdd_invite('rev@startuptn.in','Rev')`));
+  ok(clash && /already belongs/.test(clash), 'a fund-team email cannot be invited as a partner');
+  await q(`select bdd_invite('Partner.One@bdd.in','Priya Partner','Acme Advisors')`);
+  await q(`select bdd_invite('p2@bdd.in','Second Partner')`);
+});
+await as(REV, async () => {
+  const e = await err(q(`select bdd_invite('x@bdd.in','X')`));
+  ok(e && /admin/.test(e), 'only an admin can add partners');
+});
+// first sign-in claims the invitation
+await as(P1, async () => {
+  const w = await q(`select bdd_whoami() w`);
+  ok(w.rows[0].w.role === 'bdd_partner' && w.rows[0].w.name === 'Priya Partner', 'partner invitation is claimed on first sign-in (email match ignores case)');
+});
+await as(P2, async () => { await q(`select bdd_whoami()`); });
+await as(B, async () => {
+  const w = await q(`select bdd_whoami() w`);
+  ok(w.rows[0].w === null, 'someone with no invitation gets no role');
+});
+await as(P1, async () => {
+  ok((await q(`select * from applications`)).rows.length === 0, 'a partner cannot read applications directly');
+  ok((await q(`select * from reviews`)).rows.length === 0, 'a partner cannot read the review pipeline');
+  ok((await q(`select * from founders`)).rows.length === 0, 'a partner cannot read founders directly');
+  ok((await q(`select * from audit_log`)).rows.length === 0, 'a partner cannot read the audit trail');
+  ok((await q(`select * from staff`)).rows.length === 0, 'a partner cannot list the team');
+  const up = await q(`update reviews set stage='ic' returning 1`);
+  ok(up.rows.length === 0, 'a partner cannot change the pipeline');
+});
+await as(S, async () => {
+  await q(`update reviews set stage='detailed_review' where application_id=$1`, [appId]);
+});
+const partnerRow = async (uid) => (await q(`select user_id from staff where user_id=$1`, [uid])).rows[0].user_id;
+await as(S, async () => {
+  const early = await err(q(`select bdd_assign($1,$2)`, [appId, P1]));
+  ok(early && /not at the BDD step/.test(early), 'a startup can only be assigned once it is at the BDD step');
+  await q(`update reviews set stage='bdd', status='active' where application_id=$1`, [appId]);
+  const notPartner = await err(q(`select bdd_assign($1,$2)`, [appId, REV]));
+  ok(notPartner && /BDD partner/.test(notPartner), 'cannot assign a non-partner');
+  await q(`select bdd_assign($1,$2)`, [appId, P1]);
+});
+await as(P2, async () => {
+  const l = await q(`select bdd_my_startups() l`);
+  ok(l.rows[0].l.length === 0, 'an unassigned partner sees no startups');
+  const e = await err(q(`select bdd_startup($1)`, [appId]));
+  ok(e && /Not allowed/.test(e), 'an unassigned partner cannot open another partner\'s startup');
+  const r = await err(q(`select bdd_submit_report($1,'selected',1000000,'ok',null,null,null)`, [appId]));
+  ok(r && /Not allowed/.test(r), 'an unassigned partner cannot submit a report');
+});
+let docPath = `bdd/${appId}/report.pdf`;
+await as(P1, async () => {
+  const l = await q(`select bdd_my_startups() l`);
+  ok(l.rows[0].l.length === 1 && l.rows[0].l[0].open === true, 'the assigned partner sees the startup');
+  const d = await q(`select bdd_startup($1) d`, [appId]);
+  const x = d.rows[0].d;
+  ok(x.application.legal_name && x.founders.length >= 1 && x.detailed && x.detailed.status === 'submitted', 'partner gets the application, founders and the detailed answers');
+  ok(!('review_data' in x) && !('data' in (x.review || {})) && !('screening_note' in x.application), 'partner view has no screening notes or review data');
+  ok(x.documents.every(d => d.kind !== 'bdd_report') && x.documents.length >= 2, 'partner sees the applicant documents');
+  // storage rules
+  const good = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs','${docPath}')`));
+  ok(good === null, 'partner can upload a report under bdd/<their startup>/');
+  const other = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs','bdd/${B}/x.pdf')`));
+  ok(other !== null, 'partner cannot upload under another startup');
+  const staffFolder = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs','staff/${appId}/x.pdf')`));
+  ok(staffFolder !== null, 'partner cannot upload into the staff folder');
+  // validations
+  const noObs = await err(q(`select bdd_submit_report($1,'selected',1000000,'',$2,'report.pdf',1000)`, [appId, docPath]));
+  ok(noObs && /observations/.test(noObs), 'report needs observations');
+  const noAmt = await err(q(`select bdd_submit_report($1,'selected',null,'good',$2,'report.pdf',1000)`, [appId, docPath]));
+  ok(noAmt && /funding/.test(noAmt), 'a selected outcome needs a recommended amount');
+  const badOut = await err(q(`select bdd_submit_report($1,'maybe',1,'x',$2,'report.pdf',1000)`, [appId, docPath]));
+  ok(badOut && /outcome/.test(badOut), 'outcome must be selected, rejected or deferred');
+  const noFile = await err(q(`select bdd_submit_report($1,'selected',1000000,'good',null,null,null)`, [appId]));
+  ok(noFile && /Upload the detailed report/.test(noFile), 'the report file is required');
+  const wrongPath = await err(q(`select bdd_submit_report($1,'selected',1000000,'good','bdd/${B}/x.pdf','x.pdf',1)`, [appId]));
+  ok(wrongPath && /Invalid file/.test(wrongPath), 'report path must belong to this startup');
+  await q(`select bdd_submit_report($1,'selected',2500000,'Strong traction, clean books',$2,'report.pdf',1000)`, [appId, docPath]);
+  const l2 = await q(`select bdd_my_startups() l`);
+  ok(l2.rows[0].l[0].report_status === 'submitted' && l2.rows[0].l[0].outcome === 'selected', 'partner sees the report as submitted');
+  const own = await q(`select bdd_startup($1) d`, [appId]);
+  ok(own.rows[0].d.documents.some(d => d.kind === 'bdd_report'), 'partner sees their own report file');
+  const pushStage = await err(q(`select bdd_decide($1,'accept','x')`, [appId]));
+  ok(pushStage && /Not allowed/.test(pushStage), 'a partner cannot confirm their own report');
+  const mv = await q(`update reviews set stage='ic' where application_id=$1 returning 1`, [appId]);
+  ok(mv.rows.length === 0, 'a partner cannot move the application');
+});
+await as(P2, async () => {
+  const s = await q(`select * from storage.objects where name like 'bdd/%'`);
+  ok(s.rows.length === 0, 'another partner cannot list the report file');
+});
+await as(B, async () => {
+  ok((await q(`select * from bdd_reports`)).rows.length === 0 && (await q(`select * from bdd_meetings`)).rows.length === 0, 'applicants cannot see BDD records');
+});
+await as(S, async () => {
+  const rp = await q(`select outcome, status, recommended_amount from bdd_reports where application_id=$1`, [appId]);
+  ok(rp.rows[0].outcome === 'selected' && Number(rp.rows[0].recommended_amount) === 2500000, 'fund team sees the partner report');
+  const f = await q(`select * from storage.objects where name = $1`, [docPath]);
+  ok(f.rows.length === 1, 'fund team can open the report file');
+  const noNote = await err(q(`select bdd_decide($1,'return',null)`, [appId]));
+  ok(noNote && /note/i.test(noNote), 'sending a report back needs a note');
+  await q(`select bdd_decide($1,'return','Please add the customer calls')`, [appId]);
+  const st = await q(`select stage from reviews where application_id=$1`, [appId]);
+  ok(st.rows[0].stage === 'bdd', 'sending back keeps the application at BDD');
+  const again = await err(q(`select bdd_decide($1,'accept',null)`, [appId]));
+  ok(again && /sent back/.test(again), 'cannot accept a report that is waiting for resubmission');
+});
+await as(P1, async () => {
+  const d = await q(`select bdd_startup($1) d`, [appId]);
+  ok(d.rows[0].d.report.status === 'returned' && /customer calls/.test(d.rows[0].d.report.decision_note), 'partner sees why the report came back');
+  await q(`select bdd_submit_report($1,'deferred',null,'Need audited accounts first',null,null,null)`, [appId]);
+  const d2 = await q(`select bdd_startup($1) d`, [appId]);
+  ok(d2.rows[0].d.report.outcome === 'deferred' && d2.rows[0].d.report.status === 'submitted', 'partner can resubmit (reusing the file) with a different outcome');
+});
+await as(S, async () => {
+  const e = await err(q(`select bdd_decide($1,'accept',null)`, [appId]));
+  ok(e && /did not recommend selection/.test(e), 'moving forward against the partner\'s recommendation needs a note');
+  await q(`select bdd_decide($1,'accept','Accounts are in hand; proceeding')`, [appId]);
+  const r = await q(`select stage, status, data->'bdd' b from reviews where application_id=$1`, [appId]);
+  ok(r.rows[0].stage === 'ic' && r.rows[0].b.partner === 'Priya Partner' && r.rows[0].b.outcome === 'deferred' && r.rows[0].b.observations, 'accepting moves to IC and fills the BDD record');
+  const x = await err(q(`select bdd_decide($1,'accept','again')`, [appId]));
+  ok(x && /not at the BDD step/.test(x), 'cannot decide twice');
+});
+await as(P1, async () => {
+  const l = await q(`select bdd_my_startups() l`);
+  ok(l.rows[0].l[0].open === false && l.rows[0].l[0].report_status === 'confirmed', 'after the move the partner sees it as closed');
+  const late = await err(q(`select bdd_submit_report($1,'selected',1,'x',null,null,null)`, [appId]));
+  ok(late && /no longer at the BDD step/.test(late), 'partner cannot change a report after the move');
+  const up = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs','bdd/${appId}/late.pdf')`));
+  ok(up !== null, 'partner cannot upload once the startup has left BDD');
+});
+await as(S, async () => {
+  await q(`update reviews set stage='bdd' where application_id=$1`, [appId]);
+  const rej = await err(q(`select bdd_decide($1,'reject','Not a fit for the fund')`, [appId]));
+  ok(rej && /sent back|not submitted|already/i.test(rej) || rej === null, 'reject path is callable after a re-open');
+  const a = await q(`select action, actor_name, actor_role from audit_log where action like 'bdd.%' order by id`);
+  const acts = a.rows.map(r => r.action);
+  ok(['bdd.partner_invited','bdd.assigned','bdd.report_submitted','bdd.returned','bdd.accepted'].every(x => acts.includes(x)), 'invitations, assignments and reports are recorded in the audit trail: ' + acts.join(','));
+  ok(a.rows.find(r => r.action === 'bdd.report_submitted').actor_name === 'Priya Partner' && a.rows.find(r => r.action === 'bdd.report_submitted').actor_role === 'bdd_partner', 'partner actions are recorded by name');
+  ok(a.rows.filter(r => r.action === 'bdd.accepted').length === 1, 'accepting is audited once (no duplicate stage entry for the same click)');
+  const doc = await q(`select action from audit_log where action='document.attached' and summary like '%bdd_report%'`);
+  ok(doc.rows.length >= 1, 'the uploaded report is recorded');
+});
+// meetings are written by the edge function (service role); partners can read them through the RPC only
+await db.exec(`insert into bdd_meetings(application_id, partner_id, topic, starts_at, zoom_meeting_id, join_url, created_by, transcript_status, transcript_text)
+  values ('${appId}','${P1}','BDD discussion', now() + interval '1 day', '123456789', 'https://zoom.us/j/123456789', '${P1}', 'ready', 'WEBVTT ...')`);
+await as(P1, async () => {
+  const d = await q(`select bdd_startup($1) d`, [appId]);
+  const m = d.rows[0].d.meetings[0];
+  ok(m.join_url && m.has_transcript === true && !('transcript_text' in m), 'meeting list shows the link and that a transcript exists, not the transcript itself');
+  const t = await q(`select bdd_transcript($1) t`, [m.id]);
+  ok(t.rows[0].t === 'WEBVTT ...', 'the assigned partner can read the transcript');
+  const direct = await q(`select * from bdd_meetings`);
+  ok(direct.rows.length === 0, 'partners cannot select meetings directly');
+  const w = await err(q(`insert into bdd_meetings(application_id,topic,starts_at) values ('${appId}','x',now())`));
+  ok(w !== null, 'partners cannot write meetings directly');
+});
+const meetId = (await db.query(`select id from bdd_meetings limit 1`)).rows[0].id;
+await as(P2, async () => {
+  const m = meetId;
+  const t = await err(q(`select bdd_transcript($1)`, [m]));
+  ok(t && /Not allowed/.test(t), 'another partner cannot read the transcript');
+});
+const may = async (u) => (await db.query(`select bdd_may_manage($1,$2) m`, [u, appId])).rows[0].m;
+ok(await may(S) === 'staff' && await may(P1) === 'partner' && await may(P2) === null && await may(A) === null, 'meeting permission check: staff and the assigned partner only');
+await as(S, async () => {
+  const a = await q(`select action from audit_log where action in ('bdd.meeting_scheduled')`);
+  ok(a.rows.length === 1, 'scheduling a meeting is recorded');
+});
+// removing a partner closes their assignments
+await as(S, async () => {
+  await q(`select bdd_remove_partner($1)`, [P2]);
+  const w = await q(`select count(*)::int n from staff where user_id=$1`, [P2]);
+  ok(w.rows[0].n === 0, 'an admin can remove a partner');
+});
+// opening a document is audited for the assigned partner only
+await as(P1, async () => {
+  await q(`select audit_note($1,'document.viewed','{"name":"deck.pdf"}')`, [appId]);
+  const v = await q(`select 1 from audit_log`);
+  ok(v.rows.length === 0, 'partners still cannot read the audit trail');
+});
+await as(P2, async () => {});
+await as(B, async () => {
+  const e = await err(q(`select audit_note($1,'document.viewed','{}')`, [appId]));
+  ok(e && /Not allowed/.test(e), 'someone not assigned cannot write audit notes');
+});
+await as(S, async () => {
+  const v = await q(`select actor_name, actor_role from audit_log where action='document.viewed' and summary='Opened deck.pdf'`);
+  ok(v.rows.length === 1 && v.rows[0].actor_role === 'bdd_partner', 'the partner opening a document is recorded by name');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

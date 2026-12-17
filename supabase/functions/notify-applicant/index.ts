@@ -26,8 +26,8 @@ Deno.serve(async (req) => {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u } = await admin.auth.getUser(token);
   if (!u?.user) return json({ error: "Sign in again." }, 401);
-  const { data: staff } = await admin.from("staff").select("user_id").eq("user_id", u.user.id).maybeSingle();
-  if (!staff) return json({ error: "Only the fund team can send this email." }, 403);
+  const { data: staff } = await admin.from("staff").select("user_id, role").eq("user_id", u.user.id).maybeSingle();
+  if (!staff || staff.role === "bdd_partner") return json({ error: "Only the fund team can send this email." }, 403);
 
   let body: { application_id?: string; kind?: string } = {};
   try { body = await req.json(); } catch { /* handled below */ }

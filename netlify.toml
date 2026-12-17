@@ -14,3 +14,8 @@
   for = "/review/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/bdd/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

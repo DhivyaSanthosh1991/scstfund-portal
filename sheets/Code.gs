@@ -85,9 +85,18 @@ const PHASES = [
     ['Review notes', (a, r) => t_(g_(r, 'detailedReview.notes'))]
   ] },
   { tab: '4 BDD', key: 'bdd', cols: [
-    ['BDD partner', (a, r) => t_(g_(r, 'bdd.partner'))], ['Shared with partner on', (a, r) => d_(g_(r, 'bdd.sharedOn'))], ['IM due on', (a, r) => d_(g_(r, 'bdd.dueOn'))],
-    ['IM received on', (a, r) => d_(g_(r, 'bdd.imReceivedOn'))], ['Funding recommended in IM (₹)', (a, r) => money_(g_(r, 'bdd.recommendedAmount'))],
-    ['Key observations', (a, r) => t_(g_(r, 'bdd.observations'))]
+    ['BDD partner', (a, r) => t_((g_(a, 'bdd.report.partner')) || (g_(a, 'bdd.partners') || []).join(', ') || g_(r, 'bdd.partner'))],
+    ['Partners assigned', a => (g_(a, 'bdd.partners') || []).join(', ')],
+    ['Zoom meetings', a => (g_(a, 'bdd.meetings') || []).filter(m => m.status !== 'cancelled').length],
+    ['Last meeting on', a => { const m = (g_(a, 'bdd.meetings') || []).filter(x => x.status !== 'cancelled'); return m.length ? d_(m[m.length - 1].starts_at) : ''; }],
+    ['Transcripts saved', a => (g_(a, 'bdd.meetings') || []).filter(m => m.transcript === 'ready').length],
+    ['Partner outcome', a => ({ selected: 'Selected', rejected: 'Rejected', deferred: 'Deferred' })[g_(a, 'bdd.report.outcome')] || ''],
+    ['Report submitted on', a => d_(g_(a, 'bdd.report.submitted_at'))],
+    ['Fund team decision', a => ({ accepted: 'Accepted, moved to IC', rejected: 'Rejected', returned: 'Sent back to partner' })[g_(a, 'bdd.report.decision')] || (g_(a, 'bdd.report.status') === 'submitted' ? 'Awaiting decision' : '')],
+    ['Decision note', a => t_(g_(a, 'bdd.report.decision_note'))],
+    ['IM received on', (a, r) => d_(g_(r, 'bdd.imReceivedOn'))],
+    ['Funding recommended (₹)', (a, r) => money_(g_(a, 'bdd.report.recommended_amount') != null && g_(a, 'bdd.report.recommended_amount') !== '' ? g_(a, 'bdd.report.recommended_amount') : g_(r, 'bdd.recommendedAmount'))],
+    ['Key observations', (a, r) => t_(g_(a, 'bdd.report.observations') || g_(r, 'bdd.observations'))]
   ] },
   { tab: '5 IC', key: 'ic', cols: [
     ['IC meeting date', (a, r) => d_(g_(r, 'ic.meetingDate'))], ['Discussed with startup', (a, r) => yes_(g_(r, 'ic.discussedWithStartup'))],

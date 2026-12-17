@@ -89,8 +89,8 @@ To remove access: `delete from public.staff where email = 'name@startuptn.in';`
 - Run one full test application end to end with real email.
 
 ## Tests that were run
-- **Database (27 checks)** in a local Postgres with the access rules on: applicants cannot set their own status or number, cannot edit after submitting, cannot see each other's data or files, cannot upload into another folder or the staff folder, and cannot see review data or staff documents. Submission is refused at 30% and at exactly 50% SC/ST equity and when control sits only with a non-SC/ST founder, and accepted at 55% combined (SC + ST). Staff can move stages, log activity and upload, but cannot alter the applicant's answers.
-- **Pages (30 checks)** in a headless browser against a stand-in database: autosave, the live equity meter, founder certificates, repeating rows, the submit checklist, staff validation and stage moves, the MSME referral, and refusal of a stale save.
+- **Database (153 checks)** in a local Postgres with the access rules on: applicants cannot set their own status or number, cannot edit after submitting, cannot see each other's data or files, cannot upload into another folder or the staff folder, and cannot see review data or staff documents. Submission is refused at 30% and at exactly 50% SC/ST equity and when control sits only with a non-SC/ST founder, and accepted at 55% combined (SC + ST). Staff can move stages, log activity and upload, but cannot alter the applicant's answers.
+- **Pages (140 checks)** in a headless browser against a stand-in database: autosave, the live equity meter, founder certificates, repeating rows, the submit checklist, staff validation and stage moves, the MSME referral, and refusal of a stale save.
 
 Not yet tested against a real Supabase project: email delivery, file uploads to the real bucket, and Supabase's own row filters.
 
@@ -166,3 +166,12 @@ Applied as migration `scst_fund_stage3_declarations` (SQL in `supabase/stage3.sq
 4. Run `syncApplications` once (approve the permissions), then run `createTrigger`.
 
 The sheet contains applicants' names, phone numbers, emails and the fund team's activity. Share it only with the fund team.
+
+
+## Stage 4: Business due diligence (BDD)
+
+- `supabase/stage4.sql` (also appended to `schema.sql`): BDD partner role, invitations, assignments, Zoom meetings, partner reports, access rules and audit entries.
+- `web/bdd/`: the partner page. Partners sign in with a one-time code and see only the startups assigned to them.
+- Review page: a **BDD partners** tab (admin) to add or remove partners; the BDD step assigns partners, shows meetings and transcripts, and lets the fund team accept, send back or reject the partner's report.
+- `supabase/functions/bdd-meeting`: creates the Zoom meeting, emails the invitation and saves the transcript. Secrets (set in Supabase, never in chat or the website): `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`, `ZOOM_HOST_EMAIL`, and `ZOOM_WEBHOOK_SECRET` if the Zoom transcript-completed event is used (webhook URL: the function URL with `?hook=zoom`). Deploy with JWT verification off (the function checks the caller itself).
+- Zoom account needs cloud recording with audio transcripts turned on.

@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<title>BDD partner portal — TN SC/ST Startup Fund</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/base.css">
+<style>
+body{font-size:14px}
+.wrap{max-width:980px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px}
+.top h1{font-size:26px;font-weight:700;letter-spacing:-.01em;margin-top:6px}
+.brand{display:block;max-width:100%;height:auto;width:260px}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.who{font-size:12.5px;color:var(--muted)}
+.list{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1.3fr) minmax(0,1.5fr);gap:14px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line-soft);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
+.row:last-child{border-bottom:0}
+button.row:hover{background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+.r-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r-sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:640px){.row{grid-template-columns:1fr}}
+.empty{padding:48px 20px;text-align:center;color:var(--muted)}
+.stack{display:flex;flex-direction:column;gap:16px}
+.card-h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:12px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+dl.kv{display:grid;grid-template-columns:190px minmax(0,1fr);gap:8px 14px;margin:0;font-size:13.5px}
+dl.kv dt{color:var(--muted)}
+dl.kv dd{margin:0;white-space:pre-wrap;word-break:break-word}
+@media (max-width:560px){dl.kv{grid-template-columns:1fr}dl.kv dd{margin-bottom:6px}}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+th{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600}
+td.num{font-family:var(--font-mono);text-align:right}
+.back{margin-bottom:10px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--bg);border-radius:var(--r);padding:9px 14px;cursor:pointer}
+.seg input{accent-color:var(--accent)}
+.seg label.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--bg))}
+.meet{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line-soft);border-radius:var(--r);padding:12px;background:var(--bg)}
+.meet-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.notice{border-left:3px solid var(--pc);padding:10px 14px;background:color-mix(in srgb,var(--pc) 8%,var(--surface));border-radius:var(--r);font-size:13.5px}
+.transcript{white-space:pre-wrap;word-break:break-word;font-family:var(--font-mono);font-size:12.5px;max-height:60vh;overflow:auto;background:var(--bg);border:1px solid var(--line-soft);border-radius:var(--r);padding:12px}
+.ans{white-space:pre-wrap;word-break:break-word}
+.eyebrow{margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="wrap" id="main"><div class="state">Loading…</div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../config.js"></script>
+<script>
+(function(){
+"use strict";
+const CFG=window.SCST_CONFIG||{};
+const BUCKET=CFG.bucket||'application-docs';
+const OUT={selected:'Selected',rejected:'Rejected',deferred:'Deferred'};
+const DOC_LABELS={dpiit_certificate:'DPIIT certificate',pitch_deck:'Pitch deck',incorporation:'Certificate of incorporation',cap_table:'Shareholding pattern / cap table',financials:'Financial statements',quotation:'Capex quotation',loi:'LOI / testimonial',other:'Other',bdd_report:'Your BDD report'};
+let sb=null,user=null,me=null,meErr='';
+let authStep='email',authEmail='',authBusy=false,authMsg='';
+let list=null,listErr='';
+let openId=null,det=null,detErr='',busy='';
+let tview=null; // {title,text|null}
+let form={outcome:'',amount:'',obs:'',file:null,err:''};
+let meet={start:'',mins:'60',topic:'',extra:'',err:''};
+
+const $=id=>document.getElementById(id);
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmtDate(v){if(!v)return '—';const d=new Date(String(v).length===10?v+'T00:00:00':v);return isNaN(d)?'—':d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});}
+function fmtWhen(v){if(!v)return '—';const d=new Date(v);return isNaN(d)?'—':d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})+' IST';}
+function inr(n){return n===''||n==null||isNaN(n)?'—':'₹'+Number(n).toLocaleString('en-IN');}
+function kb(b){return !b?'':b<1048576?Math.round(b/1024)+' KB':(b/1048576).toFixed(1)+' MB';}
+function safeName(n){return String(n).replace(/[^A-Za-z0-9._-]+/g,'_').slice(-80);}
+function toast(m){const o=document.querySelector('.toast');if(o)o.remove();const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3500);}
+
+/* ---------- loading ---------- */
+async function loadList(){
+  listErr='';
+  const {data,error}=await sb.rpc('bdd_my_startups');
+  if(error){listErr='Could not load your startups. Try again.';list=[];}else list=data||[];
+  render();
+}
+async function loadDetail(id){
+  detErr='';
+  const {data,error}=await sb.rpc('bdd_startup',{p_id:id});
+  if(openId!==id)return;
+  if(error||!data){detErr='Could not open this startup.';det=null;}else det=data;
+  render();
+}
+async function checkMe(u){
+  meErr='';
+  try{
+    const r=await Promise.race([sb.rpc('bdd_whoami'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),15000))]);
+    if(user!==u)return;
+    if(r.error)throw r.error;
+    me=r.data||false;render();
+    if(me&&me.role==='bdd_partner')loadList();
+  }catch(e){if(user!==u)return;meErr='Could not check your access. The connection may be slow.';me=undefined;render();}
+}
+
+/* ---------- views ---------- */
+function header(){
+  return `<header class="top"><div><img class="brand" src="../assets/startuptn-logo.png" width="360" height="96" alt="StartupTN, Government of Tamil Nadu"><h1>BDD partner portal</h1><div class="hint">TN SC/ST Startup Fund</div></div>
+    <div class="top-actions">${user?`<span class="who">${esc(me&&me.name||user.email)}</span><button class="btn btn-sm btn-quiet" data-act="signout">Sign out</button>`:''}</div></header>`;
+}
+function authView(){
+  return `<form class="auth" id="auth-form" novalidate><div class="card">
+    <h1>Partner sign in</h1><p>For business due diligence partners invited by the fund team. We'll email you a 6-digit code.</p>
+    ${authStep==='email'?`<label class="f"><span>Your email</span><input type="email" id="auth-email" autocomplete="email" value="${esc(authEmail)}" required><small>Use the address the fund team invited.</small></label>
+      <button class="btn btn-primary" ${authBusy?'disabled':''}>${authBusy?'Sending…':'Email me a code'}</button>`
+    :`<p>Sent to <b>${esc(authEmail)}</b>.</p><label class="f"><span>6-digit code</span><input id="auth-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mono" required></label>
+      <button class="btn btn-primary" ${authBusy?'disabled':''}>${authBusy?'Checking…':'Sign in'}</button><button type="button" class="btn btn-quiet" data-act="authback">Use a different email</button>`}
+    ${authMsg?`<div class="error" role="alert">${esc(authMsg)}</div>`:''}</div></form>`;
+}
+function statusPill(s){
+  let label='Awaiting your report',c='var(--warn)';
+  if(!s.open){label=s.report_status==='confirmed'?'Closed · report accepted':'Closed';c='var(--muted)';}
+  else if(s.report_status==='submitted'){label='Report submitted · with fund team';c='var(--p2)';}
+  else if(s.report_status==='returned'){label='Sent back to you';c='var(--danger)';}
+  return `<span class="pill" style="--pc:${c}">${esc(label)}</span>`;
+}
+function listView(){
+  if(list===null)return '<div class="state">Loading your startups…</div>';
+  const open=list.filter(s=>s.open),done=list.filter(s=>!s.open);
+  const row=s=>`<button class="row" data-open="${esc(s.id)}"><div style="min-width:0"><div class="r-name">${esc(s.legal_name||'Startup')}</div><div class="r-sub"><span class="mono">${esc(s.app_no)}</span>${s.sector?' · '+esc(s.sector):''} · FY ${esc(s.fy)}</div></div>
+    <div>${statusPill(s)}</div><div class="hint">${s.next_meeting?'Next meeting: '+esc(fmtWhen(s.next_meeting)):'No meeting scheduled'}</div></button>`;
+  return `${listErr?`<div class="error" role="alert" style="margin-bottom:12px">${esc(listErr)}</div>`:''}
+    <h2 style="font-size:15px;margin-bottom:8px">Assigned to you <span class="mono" style="color:var(--faint);font-weight:400">${open.length}</span></h2>
+    <div class="list">${open.length?open.map(row).join(''):'<div class="empty">Nothing is assigned to you right now. The fund team will assign startups here.</div>'}</div>
+    ${done.length?`<h2 style="font-size:15px;margin:22px 0 8px">Earlier <span class="mono" style="color:var(--faint);font-weight:400">${done.length}</span></h2><div class="list">${done.map(row).join('')}</div>`:''}
+    <p class="hint" style="margin-top:12px">You only see startups the fund team has assigned to you. Everything you do here is recorded in the fund's audit trail under your name.</p>`;
+}
+function fileLink(path,name,size){return `<button type="button" class="linklike" data-file="${esc(path)}" data-fname="${esc(name||'')}">${esc(name||'Open file')}</button>${size?` <span class="hint">${kb(size)}</span>`:''}`;}
+
+function startupCards(d){
+  const a=d.application,t=v=>esc(v);const kv=(k,v)=>`<dt>${k}</dt><dd>${v==null||v===''?'—':v}</dd>`;
+  const f=(d.founders||[]).map(x=>`<tr><td>${t(x.full_name)}<div class="hint">${t(x.designation)}</div></td><td>${t(x.community)}</td><td class="num">${x.equity_pct==null?'—':t(x.equity_pct)+'%'}</td><td>${x.has_control?'Yes':'—'}</td><td>${t(x.email)}${x.phone?'<br>'+t(x.phone):''}${x.linkedin?'<br><span class="hint">'+t(x.linkedin)+'</span>':''}</td></tr>
+    ${x.background?`<tr><td colspan="5" class="hint" style="white-space:pre-wrap">${t(x.background)}</td></tr>`:''}`).join('');
+  return `<div class="card"><div class="card-h">Startup</div><dl class="kv">
+    ${kv('Registered name',t(a.legal_name))}${kv('Brand',t(a.brand_name))}${kv('Entity type',t(a.entity_type))}${kv('Registration no.',t(a.cin))}${kv('Incorporated',fmtDate(a.incorporation_date))}
+    ${kv('Address',t(a.address)+(a.district?', '+t(a.district):''))}${kv('Sector',t(a.sector))}${kv('Website',t(a.website))}${kv('DPIIT no.',t(a.dpiit_no))}${kv('StartupTN ID',t(a.startuptn_id))}
+    ${kv('Contact',t(a.applicant_name)+(a.mobile?' · '+t(a.mobile):'')+(a.applicant_email?' · '+t(a.applicant_email):''))}${kv('Funding requested (first form)',`<b class="mono">${inr(a.ask_amount)}</b>`)}</dl></div>
+  <div class="card"><div class="card-h">Founders</div><div class="tbl-wrap"><table><thead><tr><th>Founder</th><th>Community</th><th style="text-align:right">Equity</th><th>Control</th><th>Contact</th></tr></thead><tbody>${f||'<tr><td colspan="5" class="hint">None listed</td></tr>'}</tbody></table></div></div>`;
+}
+function detailedCard(d){
+  const x=d.detailed;if(!x)return `<div class="card"><div class="card-h">Detailed application</div><p class="hint" style="margin:0">Not available.</p></div>`;
+  const t=v=>esc(v);const yn=v=>v===true?'Yes':v===false?'No':'—';const kv=(k,v)=>`<dt>${k}</dt><dd>${v==null||v===''?'—':v}</dd>`;
+  const emp=(Number(x.emp_male)||0)+(Number(x.emp_female)||0)+(Number(x.emp_trans)||0);
+  const use=(x.fund_use||[]).map(r=>`<tr><td>${t(r.head)}</td><td class="num">${inr(r.amount)}</td></tr>`).join('');
+  return `<div class="card"><div class="card-h"><span>Detailed application</span><span class="hint" style="text-transform:none;letter-spacing:0">Submitted ${fmtDate(x.submitted_at)}</span></div>
+    <div class="eyebrow">Founders and product</div><dl class="kv">${kv('Woman founder or co-founder',yn(x.woman_founder)+(x.woman_founder&&x.woman_founder_details?' · '+t(x.woman_founder_details):''))}${kv('DPIIT registered',yn(x.dpiit))}${kv('Founder profile',t(x.founder_profile))}${kv('Product or service',t(x.product_description))}</dl>
+    <div class="eyebrow" style="margin-top:16px">Finances and team</div><dl class="kv">${kv('Revenue, previous FY',inr(x.revenue_prev_fy))}${kv('Expenditure, previous FY',inr(x.expenditure_prev_fy))}${kv('Employees',emp+' (male '+t(x.emp_male)+', female '+t(x.emp_female)+', transgender '+t(x.emp_trans)+')')}${kv('Founders\' initial investment',inr(x.initial_investment))}${kv('Earlier government support',yn(x.govt_support)+(x.govt_support&&x.govt_support_details?'\n'+t(x.govt_support_details):''))}</dl>
+    <div class="eyebrow" style="margin-top:16px">Go-to-market</div><dl class="kv">${kv('Strategy',t(x.gtm_strategy))}${kv('Target customers',t(x.target_customers))}${kv('Channels used today',t(x.lead_channels))}${kv('Customers',t(x.customers_total)+' total, '+t(x.customers_paying)+' paying'+(x.customers_other?'\n'+t(x.customers_other):''))}${kv('Market demand and validation',t(x.market_demand))}${kv('18-month acquisition plan',t(x.acquisition_plan))}${kv('Customer feedback',t(x.customer_feedback))}</dl>
+    <div class="eyebrow" style="margin-top:16px">Fund requirement</div><dl class="kv">${kv('Funding required (18 months)',`<b class="mono">${inr(x.funding_required)}</b>`)}${kv('Current stage',t(x.current_stage))}${kv('Milestones',t(x.milestones))}${kv('Additional information',t(x.additional_info))}</dl>
+    ${use?`<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Use of funds</th><th style="text-align:right">Amount</th></tr></thead><tbody>${use}</tbody></table></div>`:''}</div>`;
+}
+function docsCard(d){
+  const docs=(d.documents||[]);
+  return `<div class="card"><div class="card-h">Documents</div>${docs.length?`<div class="tbl-wrap"><table><tbody>${docs.map(x=>`<tr><td>${esc(DOC_LABELS[x.kind]||x.kind)}</td><td>${fileLink(x.path,x.file_name)}</td><td class="hint">${fmtDate(x.uploaded_at)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint" style="margin:0">No documents.</p>'}</div>`;
+}
+function meetingsCard(d){
+  const open=d.review&&d.review.stage==='bdd'&&d.review.status==='active';
+  const ms=(d.meetings||[]).map(m=>{
+    const past=new Date(m.starts_at).getTime()<Date.now();
+    const tr=m.has_transcript?`<button class="btn btn-sm" data-tview="${esc(m.id)}">Read transcript</button>`
+      :(m.status==='scheduled'&&past&&open?`<button class="btn btn-sm" data-tfetch="${esc(m.id)}" ${busy==='t'+m.id?'disabled':''}>${busy==='t'+m.id?'Checking Zoom…':'Get transcript from Zoom'}</button>`:'');
+    const tl=m.has_transcript?'Transcript saved '+fmtDate(m.transcript_at):m.transcript_status==='waiting'?'Zoom is still preparing the transcript':m.transcript_status==='unavailable'?'Zoom produced no transcript for this meeting':'';
+    return `<div class="meet"><div class="meet-top"><b>${esc(m.topic)}</b><span class="pill" style="--pc:${m.status==='cancelled'?'var(--muted)':m.status==='held'?'var(--ok)':'var(--p2)'}">${esc(m.status==='held'?'Held':m.status==='cancelled'?'Cancelled':'Scheduled')}</span></div>
+      <div class="hint">${esc(fmtWhen(m.starts_at))} · ${esc(m.duration_min)} min</div>
+      ${m.status!=='cancelled'&&m.join_url?`<div><a href="${esc(m.join_url)}" target="_blank" rel="noopener">Join on Zoom</a></div>`:''}
+      ${tl?`<div class="hint">${esc(tl)}</div>`:''}
+      <div class="acts">${tr}${m.status==='scheduled'&&!past&&open?`<button class="btn btn-sm btn-danger" data-mcancel="${esc(m.id)}" ${busy==='c'+m.id?'disabled':''}>Cancel meeting</button>`:''}</div></div>`;}).join('');
+  const sched=open?`<div class="confirm" style="margin-top:14px;border:1px solid var(--line);border-radius:var(--r);padding:14px;background:var(--bg)"><b style="font-size:13.5px">Schedule a Zoom meeting</b>
+    <div class="grid" style="margin-top:10px">
+      <label class="f"><span>Date and time</span><input type="datetime-local" id="m-start" value="${esc(meet.start)}"><small>In your device's time zone. The invitation shows IST.</small></label>
+      <label class="f"><span>Length</span><select id="m-mins">${[30,45,60,90,120].map(n=>`<option value="${n}" ${String(n)===meet.mins?'selected':''}>${n} minutes</option>`).join('')}</select></label>
+      <label class="f wide"><span>Topic (optional)</span><input id="m-topic" maxlength="200" value="${esc(meet.topic)}" placeholder="BDD discussion: ${esc(d.application.legal_name||'')}"></label>
+      <label class="f wide"><span>Other people to invite (optional)</span><input id="m-extra" value="${esc(meet.extra)}" placeholder="name@example.com, another@example.com"><small>The founders and you are invited automatically. The meeting is recorded on Zoom's cloud and transcribed.</small></label></div>
+    ${meet.err?`<div class="error" role="alert" style="margin-top:10px">${esc(meet.err)}</div>`:''}
+    <div style="margin-top:10px"><button class="btn btn-primary" data-act="schedule" ${busy==='sched'?'disabled':''}>${busy==='sched'?'Creating the meeting…':'Create Zoom meeting and send invitations'}</button></div></div>`:'';
+  return `<div class="card"><div class="card-h">Meetings</div><div class="stack" style="gap:10px">${ms||'<p class="hint" style="margin:0">No meetings yet.</p>'}</div>${sched}</div>`;
+}
+function reportCard(d){
+  const r=d.report,open=d.review&&d.review.stage==='bdd'&&d.review.status==='active';
+  const myDoc=(d.documents||[]).filter(x=>x.kind==='bdd_report').slice(-1)[0];
+  const show=r?`<dl class="kv">
+    <dt>Outcome</dt><dd><b>${esc(OUT[r.outcome]||r.outcome)}</b></dd>${r.outcome==='selected'?`<dt>Funding you recommend</dt><dd class="mono">${inr(r.recommended_amount)}</dd>`:''}
+    <dt>Key observations</dt><dd>${esc(r.observations)}</dd><dt>Report file</dt><dd>${myDoc?fileLink(myDoc.path,myDoc.file_name):'—'}</dd><dt>Submitted</dt><dd>${fmtDate(r.submitted_at)}</dd></dl>`:'';
+  if(!open){
+    return `<div class="card"><div class="card-h">Your report</div>${r?show+`<p class="hint" style="margin:12px 0 0">${r.status==='confirmed'?'The fund team has accepted this report. It can no longer be changed.':'This startup is no longer at the BDD step.'}</p>`:'<p class="hint" style="margin:0">This startup is no longer at the BDD step.</p>'}</div>`;
+  }
+  const waiting=r&&r.status==='submitted';
+  const notice=r&&r.status==='returned'?`<div class="notice" style="--pc:var(--danger);margin-bottom:12px"><b>The fund team sent this back.</b><div style="white-space:pre-wrap;margin-top:4px">${esc(r.decision_note||'')}</div></div>`
+    :waiting?`<div class="notice" style="--pc:var(--p2);margin-bottom:12px">Submitted on ${esc(fmtDate(r.submitted_at))}. The fund team will confirm it. You can still update it until then.</div>`:'';
+  const o=form.outcome;
+  return `<div class="card"><div class="card-h">Your outcome and report</div>${notice}
+    ${r&&!form._edit?`${show}<div style="margin-top:12px"><button class="btn" data-act="edit-report">Update report</button></div>`:`
+    <div class="stack" style="gap:14px"><div class="f"><span>Outcome</span><div class="seg" role="radiogroup" aria-label="Outcome">${Object.keys(OUT).map(k=>`<label class="${o===k?'on':''}"><input type="radio" name="outcome" value="${k}" ${o===k?'checked':''}>${OUT[k]}</label>`).join('')}</div>
+      <small>This is your recommendation. The fund team confirms it before the startup moves on.</small></div>
+      ${o==='selected'?`<label class="f"><span>Funding you recommend (₹)</span><input id="r-amount" inputmode="numeric" class="mono" value="${esc(form.amount)}"></label>`:''}
+      <label class="f"><span>Key observations</span><textarea id="r-obs" placeholder="Strengths, risks, conditions for funding">${esc(form.obs)}</textarea></label>
+      <div class="f"><span>Detailed report (PDF, up to 20 MB)</span>${myDoc&&!form.file?`<div>${fileLink(myDoc.path,myDoc.file_name)} <span class="hint">· already uploaded. Choose a file only to replace it.</span></div>`:''}
+        <input type="file" id="r-file" accept="application/pdf,.pdf">${form.file?`<small>Selected: ${esc(form.file.name)} (${kb(form.file.size)})</small>`:''}</div>
+      ${form.err?`<div class="error" role="alert">${esc(form.err)}</div>`:''}
+      <div class="acts"><button class="btn btn-primary" data-act="submit-report" ${busy==='rep'?'disabled':''}>${busy==='rep'?'Submitting…':r?'Resubmit to the fund team':'Submit to the fund team'}</button>${r?'<button class="btn btn-quiet" data-act="cancel-edit">Cancel</button>':''}</div></div>`}</div>`;
+}
+function detailView(){
+  const s=(list||[]).find(x=>x.id===openId)||{};
+  if(detErr)return `<button class="btn btn-sm btn-quiet back" data-act="back">← All startups</button><div class="state"><h2>Could not open</h2><p>${esc(detErr)}</p></div>`;
+  if(!det)return `<button class="btn btn-sm btn-quiet back" data-act="back">← All startups</button><div class="state">Loading…</div>`;
+  const a=det.application;
+  return `<button class="btn btn-sm btn-quiet back" data-act="back">← All startups</button>
+    <div style="margin-bottom:16px"><h2 style="font-size:22px">${esc(a.legal_name)}</h2><div class="hint"><span class="mono">${esc(a.app_no)}</span> · FY ${esc(a.fy)} ${s.id?'· ':''}${s.id?statusPill(s):''}</div></div>
+    <div class="stack">${reportCard(det)}${meetingsCard(det)}${startupCards(det)}${detailedCard(det)}${docsCard(det)}</div>`;
+}
+function transcriptView(){
+  return `<div class="overlay" style="position:fixed;inset:0;background:rgba(10,14,22,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="width:min(820px,100%);max-height:92vh;overflow:auto" role="dialog" aria-label="Transcript">
+    <div class="card-h"><span>${esc(tview.title)}</span><button class="btn btn-sm btn-quiet" data-act="tclose">Close</button></div>
+    ${tview.text==null?'<p class="hint">Loading…</p>':`<div class="transcript">${esc(tview.text)}</div>`}</div></div>`;
+}
+function render(){
+  const m=$('main');if(!m)return;
+  const focus=document.activeElement&&document.activeElement.id;
+  if(!sb){m.innerHTML=header()+'<div class="state"><h2>Not configured</h2><p>Add the Supabase URL and key to config.js.</p></div>';return;}
+  if(!user){m.innerHTML=header()+authView();return;}
+  if(me===undefined&&meErr){m.innerHTML=header()+`<div class="state"><h2>Could not load</h2><p>${esc(meErr)}</p><button class="btn" data-act="retry">Try again</button></div>`;return;}
+  if(me===null){m.innerHTML=header()+'<div class="state">Checking access…</div>';return;}
+  if(me===false){m.innerHTML=header()+`<div class="state"><h2>No access</h2><p>${esc(user.email)} has not been invited as a BDD partner. Ask the fund team to invite this email address, then sign in again.</p></div>`;return;}
+  if(me.role!=='bdd_partner'){m.innerHTML=header()+`<div class="state"><h2>This page is for BDD partners</h2><p>You are signed in as fund-team staff. Use the <a href="../review/">review pipeline</a> instead.</p></div>`;return;}
+  m.innerHTML=header()+(openId?detailView():listView())+(tview?transcriptView():'');
+  if(focus&&$(focus)&&focus!=='main'){try{const el=$(focus);el.focus();if(el.setSelectionRange&&el.type!=='file'&&el.type!=='datetime-local'){const n=el.value.length;el.setSelectionRange(n,n);}}catch(_){}}
+}
+
+/* ---------- actions ---------- */
+async function openFile(path,name){
+  if(openId)sb.rpc('audit_note',{p_app:openId,p_action:'document.viewed',p_details:{name:name||''}}).then(()=>{},()=>{});
+  const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(path,300);
+  if(error||!data){toast('Could not open the file.');return;}
+  window.open(data.signedUrl,'_blank','noopener');
+}
+async function callMeeting(body){
+  const {data,error}=await sb.functions.invoke('bdd-meeting',{body});
+  let msg='';
+  if(error){try{const j=await error.context.json();msg=j&&j.error||'';}catch(_){}}
+  else if(!data||!data.ok)msg=(data&&data.error)||'';
+  if(error||!data||!data.ok)return {ok:false,error:msg||'Something went wrong. Try again.'};
+  return data;
+}
+async function schedule(){
+  meet.err='';
+  const start=meet.start,mins=Number(meet.mins);
+  if(!start){meet.err='Choose the date and time.';render();return;}
+  const when=new Date(start);if(isNaN(when)||when.getTime()<Date.now()){meet.err='Choose a time in the future.';render();return;}
+  const extra=meet.extra.split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean);
+  if(extra.some(x=>!/^\S+@\S+\.\S+$/.test(x))){meet.err='Check the email addresses you added.';render();return;}
+  busy='sched';render();
+  const r=await callMeeting({action:'create',application_id:openId,starts_at:when.toISOString(),duration_min:mins,topic:meet.topic.trim()||undefined,extra_emails:extra});
+  busy='';
+  if(!r.ok){meet.err=r.error;render();return;}
+  meet={start:'',mins:'60',topic:'',extra:'',err:''};
+  toast(r.emailed?'Meeting created. Invitations sent to '+r.invited+' people.':'Meeting created, but the invitation email could not be sent. Share the Zoom link yourself.');
+  await loadDetail(openId);loadList();
+}
+async function fetchTranscript(id){
+  busy='t'+id;render();
+  const r=await callMeeting({action:'transcript',meeting_id:id});
+  busy='';
+  if(!r.ok)toast(r.error);
+  else toast(r.transcript==='ready'?'Transcript saved.':r.transcript==='waiting'?'Zoom has not finished the transcript yet. Try again in a few minutes.':'Zoom produced no transcript for this meeting.');
+  await loadDetail(openId);
+}
+async function cancelMeeting(id){
+  busy='c'+id;render();
+  const r=await callMeeting({action:'cancel',meeting_id:id});busy='';
+  toast(r.ok?'Meeting cancelled.':r.error);
+  await loadDetail(openId);loadList();
+}
+async function viewTranscript(id){
+  const m=(det.meetings||[]).find(x=>x.id===id);
+  tview={title:(m&&m.topic||'Transcript')+' · '+(m?fmtWhen(m.starts_at):''),text:null};render();
+  const {data,error}=await sb.rpc('bdd_transcript',{p_meeting:id});
+  if(!tview)return;
+  tview.text=error?'Could not load the transcript.':(data||'(empty)');render();
+}
+async function submitReport(){
+  form.err='';
+  const o=form.outcome,amt=String(form.amount).replace(/[,₹\s]/g,'');
+  const r=det.report,myDoc=(det.documents||[]).some(x=>x.kind==='bdd_report');
+  if(!o){form.err='Choose an outcome.';render();return;}
+  if(o==='selected'&&!(Number(amt)>0)){form.err='Enter the funding you recommend, in rupees.';render();return;}
+  if(!form.obs.trim()){form.err='Write your key observations.';render();return;}
+  if(!form.file&&!myDoc){form.err='Upload the detailed report as a PDF.';render();return;}
+  if(form.file){
+    if(form.file.type!=='application/pdf'){form.err='The report must be a PDF.';render();return;}
+    if(form.file.size>20*1048576){form.err='This file is larger than 20 MB.';render();return;}
+  }
+  busy='rep';render();
+  let path=null,fname=null,size=null;
+  if(form.file){
+    path=`bdd/${openId}/report-${Date.now()}-${safeName(form.file.name)}`;fname=form.file.name;size=form.file.size;
+    const up=await sb.storage.from(BUCKET).upload(path,form.file,{contentType:'application/pdf'});
+    if(up.error){busy='';form.err='The upload failed. Try again.';render();return;}
+  }
+  const {error}=await sb.rpc('bdd_submit_report',{p_app:openId,p_outcome:o,p_amount:o==='selected'?Number(amt):null,p_observations:form.obs.trim(),p_path:path,p_file_name:fname,p_size:size});
+  busy='';
+  if(error){form.err=/observations|funding|outcome|Upload|already|no longer/i.test(error.message)?error.message:'Could not submit. Try again.';render();return;}
+  form={outcome:'',amount:'',obs:'',file:null,err:''};
+  toast('Submitted. The fund team has been notified in their review page.');
+  await loadDetail(openId);loadList();
+}
+function startEdit(){
+  const r=det.report;
+  form={outcome:r?r.outcome:'',amount:r&&r.recommended_amount!=null?String(r.recommended_amount):'',obs:r?r.observations:'',file:null,err:'',_edit:true};
+}
+function openStartup(id){
+  openId=id;det=null;detErr='';tview=null;form={outcome:'',amount:'',obs:'',file:null,err:''};meet={start:'',mins:'60',topic:'',extra:'',err:''};render();
+  loadDetail(id).then(()=>{if(det&&det.report&&det.report.status==='returned'){startEdit();render();}});
+}
+
+/* ---------- events ---------- */
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='auth-form')return;e.preventDefault();authMsg='';
+  if(authStep==='email'){
+    authEmail=($('auth-email').value||'').trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(authEmail)){authMsg='Enter a valid email address.';render();return;}
+    authBusy=true;render();
+    // A partner's login is created on first sign-in, then matched to the fund team's invitation.
+    const {error}=await sb.auth.signInWithOtp({email:authEmail,options:{shouldCreateUser:true}});
+    authBusy=false;if(error)authMsg=error.status===429?'Too many requests. Wait a few minutes.':'Could not send a code to this email. Try again.';else authStep='code';
+    render();setTimeout(()=>{const c=$('auth-code');if(c)c.focus();},0);
+  }else{
+    const code=($('auth-code').value||'').trim();if(!/^\d{6}$/.test(code)){authMsg='Enter the 6-digit code.';render();return;}
+    authBusy=true;render();const {error}=await sb.auth.verifyOtp({email:authEmail,token:code,type:'email'});
+    authBusy=false;if(error){authMsg='That code is wrong or has expired.';render();}
+  }
+});
+document.addEventListener('click',async e=>{
+  const o=e.target.closest('[data-open]');if(o){openStartup(o.dataset.open);return;}
+  const fl=e.target.closest('[data-file]');if(fl){openFile(fl.dataset.file,fl.dataset.fname);return;}
+  const tv=e.target.closest('[data-tview]');if(tv){viewTranscript(tv.dataset.tview);return;}
+  const tf=e.target.closest('[data-tfetch]');if(tf&&!tf.disabled){fetchTranscript(tf.dataset.tfetch);return;}
+  const mc=e.target.closest('[data-mcancel]');if(mc&&!mc.disabled){cancelMeeting(mc.dataset.mcancel);return;}
+  const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+  switch(b.dataset.act){
+    case 'authback':authStep='email';authMsg='';render();return;
+    case 'signout':await sb.auth.signOut();return;
+    case 'retry':if(user){me=null;meErr='';render();checkMe(user);}return;
+    case 'back':openId=null;det=null;tview=null;render();loadList();return;
+    case 'tclose':tview=null;render();return;
+    case 'schedule':schedule();return;
+    case 'edit-report':startEdit();render();return;
+    case 'cancel-edit':form={outcome:'',amount:'',obs:'',file:null,err:''};render();return;
+    case 'submit-report':submitReport();return;
+  }
+});
+document.addEventListener('change',e=>{
+  const el=e.target;
+  if(el.name==='outcome'){form.outcome=el.value;render();return;}
+  if(el.id==='r-file'){form.file=el.files&&el.files[0]||null;render();return;}
+  if(el.id==='m-mins')meet.mins=el.value;
+});
+document.addEventListener('input',e=>{
+  const el=e.target;
+  if(el.id==='r-amount')form.amount=el.value;
+  else if(el.id==='r-obs')form.obs=el.value;
+  else if(el.id==='m-start')meet.start=el.value;
+  else if(el.id==='m-topic')meet.topic=el.value;
+  else if(el.id==='m-extra')meet.extra=el.value;
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tview){tview=null;render();}});
+
+function boot(){
+  if(!(window.supabase&&CFG.supabaseUrl&&!/YOUR-/.test(CFG.supabaseUrl))){render();return;}
+  sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);
+  sb.auth.onAuthStateChange((evt,session)=>{
+    const u=session&&session.user||null;if((u&&u.id)===(user&&user.id))return;
+    user=u;me=null;list=null;openId=null;det=null;tview=null;authStep='email';render();
+    if(!user)return;
+    // Never call the database inside this listener (the auth library holds a lock while it runs).
+    setTimeout(()=>checkMe(user),0);
+  });
+  render();
+}
+boot();
+})();
+</script>
+</body>
+</html>
