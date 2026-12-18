@@ -546,7 +546,7 @@ console.log('Review: BDD partners, report decision, partners tab');
   ok(/Awaiting the BDD partner/.test(d.getElementById('main').textContent), 'list now says it is waiting for the partner');
   // partner submits a report; fund team reopens the drawer
   tables.bdd_reports.push({ application_id: 'B1', partner_id: 'u-p1', outcome: 'selected', recommended_amount: 2500000, observations: 'Strong traction', status: 'submitted', submitted_at: now, report_doc_id: 'RD1' });
-  tables.bdd_meetings.push({ id: 'M1', application_id: 'B1', topic: 'BDD discussion', starts_at: new Date(Date.now() - 86400000).toISOString(), duration_min: 60, join_url: 'https://zoom.us/j/1', status: 'held', transcript_status: 'ready' });
+  tables.bdd_meetings.push({ id: 'M1', application_id: 'B1', topic: 'BDD discussion', starts_at: new Date(Date.now() - 86400000).toISOString(), duration_min: 60, join_url: 'https://meet.google.com/abc-defg-hi1', status: 'held', transcript_status: 'ready' });
   click(w, d.querySelector('[data-act="close"]')); await tick(30);
   click(w, d.querySelector('[data-open="B1"]')); await tick(150);
   const dr = d.querySelector('.drawer').textContent;
@@ -554,7 +554,7 @@ console.log('Review: BDD partners, report decision, partners tab');
   ok(!!d.querySelector('[data-file="bdd/B1/r.pdf"]'), 'the report file can be opened');
   ok(!!d.querySelector('[data-act="bdd_accept"]') && !!d.querySelector('[data-act="bdd_return"]') && !!d.querySelector('[data-act="bdd_reject"]'), 'accept, send back and reject are offered');
   click(w, d.querySelector('[data-act="bdd-tview"]')); await tick(80);
-  ok(/Welcome/.test(d.body.textContent) && !!d.querySelector('[data-act="tclose"]'), 'the Zoom transcript opens');
+  ok(/Welcome/.test(d.body.textContent) && !!d.querySelector('[data-act="tclose"]'), 'the Meet transcript opens');
   click(w, d.querySelector('[data-act="tclose"]')); await tick(30);
   click(w, d.querySelector('[data-act="bdd_return"]')); await tick(30);
   click(w, d.querySelector('[data-act="confirm"]')); await tick(30);
@@ -595,8 +595,8 @@ console.log('BDD partner page');
     founders: [{ full_name: 'Murugan', designation: 'CEO', community: 'SC', equity_pct: 60, has_control: true, email: 'm@x.in' }],
     detailed: { status: 'submitted', submitted_at: now, product_description: 'Millet snacks', funding_required: 4000000, fund_use: [{ head: 'Machinery', amount: 3000000 }] },
     documents: [{ id: 'D1', kind: 'pitch_deck', file_name: 'deck.pdf', path: 'u/B1/deck.pdf', uploaded_at: now }],
-    meetings: [{ id: 'M1', topic: 'BDD discussion', starts_at: new Date(Date.now() - 86400000).toISOString(), duration_min: 60, join_url: 'https://zoom.us/j/1', status: 'scheduled', transcript_status: 'none', has_transcript: false },
-               { id: 'M2', topic: 'Follow-up', starts_at: new Date(Date.now() - 172800000).toISOString(), duration_min: 30, join_url: 'https://zoom.us/j/2', status: 'held', transcript_status: 'ready', has_transcript: true, transcript_at: now }],
+    meetings: [{ id: 'M1', topic: 'BDD discussion', starts_at: new Date(Date.now() - 86400000).toISOString(), duration_min: 60, join_url: 'https://meet.google.com/abc-defg-hi1', status: 'scheduled', transcript_status: 'none', has_transcript: false },
+               { id: 'M2', topic: 'Follow-up', starts_at: new Date(Date.now() - 172800000).toISOString(), duration_min: 30, join_url: 'https://meet.google.com/abc-defg-hi2', status: 'held', transcript_status: 'ready', has_transcript: true, transcript_at: now }],
     report: null
   };
   const calls = [], uploads = [];
@@ -613,7 +613,7 @@ console.log('BDD partner page');
     }
     return {};
   };
-  const invoke = async (n, a) => { calls.push(['fn:' + n, a.body]); return { data: a.body.action === 'create' ? { ok: true, meeting_id: 'M3', join_url: 'https://zoom.us/j/3', emailed: true, invited: 3 } : { ok: true, transcript: 'waiting' }, error: null }; };
+  const invoke = async (n, a) => { calls.push(['fn:' + n, a.body]); return { data: a.body.action === 'create' ? { ok: true, meeting_id: 'M3', join_url: 'https://meet.google.com/abc-defg-hi3', emailed: true, invited: 3 } : { ok: true, transcript: 'waiting' }, error: null }; };
   const mock = makeMock({}, { user: { id: 'u-p1', email: 'p1@bdd.in' }, defaults: {}, rpc, invoke });
   const orig = mock.createClient;
   mock.createClient = (...a) => { const c = orig(...a); c.storage = { from: () => ({ upload: async (path, file) => { uploads.push([path, file.type]); return { error: null }; }, createSignedUrl: async () => ({ data: { signedUrl: 'https://x' } }) }) }; return c; };
@@ -632,7 +632,7 @@ console.log('BDD partner page');
   ok(/We started in 2024/.test(d.body.textContent), 'partner can read a saved transcript');
   click(w, d.querySelector('[data-act="tclose"]')); await tick(20);
   click(w, d.querySelector('[data-tfetch="M1"]')); await tick(100);
-  ok(calls.some(c => c[0] === 'fn:bdd-meeting' && c[1].action === 'transcript' && c[1].meeting_id === 'M1'), 'a past meeting offers to fetch its transcript from Zoom');
+  ok(calls.some(c => c[0] === 'fn:bdd-meeting' && c[1].action === 'transcript' && c[1].meeting_id === 'M1'), 'a past meeting offers to fetch its transcript from Google Meet');
   // schedule
   click(w, d.querySelector('[data-act="schedule"]')); await tick(30);
   ok(/Choose the date and time/.test(d.getElementById('main').textContent), 'scheduling needs a date and time');
@@ -647,7 +647,7 @@ console.log('BDD partner page');
   setVal(w, d.getElementById('m-extra'), 'ic@startuptn.in, x@y.in');
   click(w, d.querySelector('[data-act="schedule"]')); await tick(150);
   const mc = calls.find(c => c[0] === 'fn:bdd-meeting' && c[1].action === 'create');
-  ok(mc && mc[1].application_id === 'B1' && /^\d{4}-\d\d-\d\dT.*Z$/.test(mc[1].starts_at) && mc[1].duration_min === 60 && mc[1].extra_emails.length === 2, 'scheduling sends the start time (UTC), length and invitees to the Zoom function');
+  ok(mc && mc[1].application_id === 'B1' && /^\d{4}-\d\d-\d\dT.*Z$/.test(mc[1].starts_at) && mc[1].duration_min === 60 && mc[1].extra_emails.length === 2, 'scheduling sends the start time (UTC), length and invitees to the meeting function');
   // report
   click(w, d.querySelector('[data-act="submit-report"]')); await tick(30);
   ok(/Choose an outcome/.test(d.getElementById('main').textContent), 'report needs an outcome');

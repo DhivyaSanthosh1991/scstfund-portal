@@ -87,7 +87,7 @@ const PHASES = [
   { tab: '4 BDD', key: 'bdd', cols: [
     ['BDD partner', (a, r) => t_((g_(a, 'bdd.report.partner')) || (g_(a, 'bdd.partners') || []).join(', ') || g_(r, 'bdd.partner'))],
     ['Partners assigned', a => (g_(a, 'bdd.partners') || []).join(', ')],
-    ['Zoom meetings', a => (g_(a, 'bdd.meetings') || []).filter(m => m.status !== 'cancelled').length],
+    ['Meetings', a => (g_(a, 'bdd.meetings') || []).filter(m => m.status !== 'cancelled').length],
     ['Last meeting on', a => { const m = (g_(a, 'bdd.meetings') || []).filter(x => x.status !== 'cancelled'); return m.length ? d_(m[m.length - 1].starts_at) : ''; }],
     ['Transcripts saved', a => (g_(a, 'bdd.meetings') || []).filter(m => m.transcript === 'ready').length],
     ['Partner outcome', a => ({ selected: 'Selected', rejected: 'Rejected', deferred: 'Deferred' })[g_(a, 'bdd.report.outcome')] || ''],

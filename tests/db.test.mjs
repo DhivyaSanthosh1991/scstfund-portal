@@ -502,8 +502,8 @@ await as(S, async () => {
   ok(doc.rows.length >= 1, 'the uploaded report is recorded');
 });
 // meetings are written by the edge function (service role); partners can read them through the RPC only
-await db.exec(`insert into bdd_meetings(application_id, partner_id, topic, starts_at, zoom_meeting_id, join_url, created_by, transcript_status, transcript_text)
-  values ('${appId}','${P1}','BDD discussion', now() + interval '1 day', '123456789', 'https://zoom.us/j/123456789', '${P1}', 'ready', 'WEBVTT ...')`);
+await db.exec(`insert into bdd_meetings(application_id, partner_id, topic, starts_at, event_id, meeting_code, join_url, created_by, transcript_status, transcript_text)
+  values ('${appId}','${P1}','BDD discussion', now() + interval '1 day', 'EV123', 'abc-defg-hij', 'https://meet.google.com/abc-defg-hij', '${P1}', 'ready', 'WEBVTT ...')`);
 await as(P1, async () => {
   const d = await q(`select bdd_startup($1) d`, [appId]);
   const m = d.rows[0].d.meetings[0];

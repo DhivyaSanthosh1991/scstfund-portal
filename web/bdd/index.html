@@ -170,21 +170,21 @@ function meetingsCard(d){
   const ms=(d.meetings||[]).map(m=>{
     const past=new Date(m.starts_at).getTime()<Date.now();
     const tr=m.has_transcript?`<button class="btn btn-sm" data-tview="${esc(m.id)}">Read transcript</button>`
-      :(m.status==='scheduled'&&past&&open?`<button class="btn btn-sm" data-tfetch="${esc(m.id)}" ${busy==='t'+m.id?'disabled':''}>${busy==='t'+m.id?'Checking Zoom…':'Get transcript from Zoom'}</button>`:'');
-    const tl=m.has_transcript?'Transcript saved '+fmtDate(m.transcript_at):m.transcript_status==='waiting'?'Zoom is still preparing the transcript':m.transcript_status==='unavailable'?'Zoom produced no transcript for this meeting':'';
+      :(m.status==='scheduled'&&past&&open?`<button class="btn btn-sm" data-tfetch="${esc(m.id)}" ${busy==='t'+m.id?'disabled':''}>${busy==='t'+m.id?'Checking Google Meet…':'Get transcript from Google Meet'}</button>`:'');
+    const tl=m.has_transcript?'Transcript saved '+fmtDate(m.transcript_at):m.transcript_status==='waiting'?'Google Meet is still preparing the transcript':m.transcript_status==='unavailable'?'Google Meet produced no transcript for this meeting':'';
     return `<div class="meet"><div class="meet-top"><b>${esc(m.topic)}</b><span class="pill" style="--pc:${m.status==='cancelled'?'var(--muted)':m.status==='held'?'var(--ok)':'var(--p2)'}">${esc(m.status==='held'?'Held':m.status==='cancelled'?'Cancelled':'Scheduled')}</span></div>
       <div class="hint">${esc(fmtWhen(m.starts_at))} · ${esc(m.duration_min)} min</div>
-      ${m.status!=='cancelled'&&m.join_url?`<div><a href="${esc(m.join_url)}" target="_blank" rel="noopener">Join on Zoom</a></div>`:''}
+      ${m.status!=='cancelled'&&m.join_url?`<div><a href="${esc(m.join_url)}" target="_blank" rel="noopener">Join on Google Meet</a></div>`:''}
       ${tl?`<div class="hint">${esc(tl)}</div>`:''}
       <div class="acts">${tr}${m.status==='scheduled'&&!past&&open?`<button class="btn btn-sm btn-danger" data-mcancel="${esc(m.id)}" ${busy==='c'+m.id?'disabled':''}>Cancel meeting</button>`:''}</div></div>`;}).join('');
-  const sched=open?`<div class="confirm" style="margin-top:14px;border:1px solid var(--line);border-radius:var(--r);padding:14px;background:var(--bg)"><b style="font-size:13.5px">Schedule a Zoom meeting</b>
+  const sched=open?`<div class="confirm" style="margin-top:14px;border:1px solid var(--line);border-radius:var(--r);padding:14px;background:var(--bg)"><b style="font-size:13.5px">Schedule a Google Meet</b>
     <div class="grid" style="margin-top:10px">
       <label class="f"><span>Date and time</span><input type="datetime-local" id="m-start" value="${esc(meet.start)}"><small>In your device's time zone. The invitation shows IST.</small></label>
       <label class="f"><span>Length</span><select id="m-mins">${[30,45,60,90,120].map(n=>`<option value="${n}" ${String(n)===meet.mins?'selected':''}>${n} minutes</option>`).join('')}</select></label>
       <label class="f wide"><span>Topic (optional)</span><input id="m-topic" maxlength="200" value="${esc(meet.topic)}" placeholder="BDD discussion: ${esc(d.application.legal_name||'')}"></label>
-      <label class="f wide"><span>Other people to invite (optional)</span><input id="m-extra" value="${esc(meet.extra)}" placeholder="name@example.com, another@example.com"><small>The founders and you are invited automatically. The meeting is recorded on Zoom's cloud and transcribed.</small></label></div>
+      <label class="f wide"><span>Other people to invite (optional)</span><input id="m-extra" value="${esc(meet.extra)}" placeholder="name@example.com, another@example.com"><small>The founders and you are invited automatically. The meeting is recorded and transcribed by Google Meet.</small></label></div>
     ${meet.err?`<div class="error" role="alert" style="margin-top:10px">${esc(meet.err)}</div>`:''}
-    <div style="margin-top:10px"><button class="btn btn-primary" data-act="schedule" ${busy==='sched'?'disabled':''}>${busy==='sched'?'Creating the meeting…':'Create Zoom meeting and send invitations'}</button></div></div>`:'';
+    <div style="margin-top:10px"><button class="btn btn-primary" data-act="schedule" ${busy==='sched'?'disabled':''}>${busy==='sched'?'Creating the meeting…':'Create Google Meet and send invitations'}</button></div></div>`:'';
   return `<div class="card"><div class="card-h">Meetings</div><div class="stack" style="gap:10px">${ms||'<p class="hint" style="margin:0">No meetings yet.</p>'}</div>${sched}</div>`;
 }
 function reportCard(d){
@@ -265,7 +265,7 @@ async function schedule(){
   busy='';
   if(!r.ok){meet.err=r.error;render();return;}
   meet={start:'',mins:'60',topic:'',extra:'',err:''};
-  toast(r.emailed?'Meeting created. Invitations sent to '+r.invited+' people.':'Meeting created, but the invitation email could not be sent. Share the Zoom link yourself.');
+  toast(r.emailed?'Meeting created. Invitations sent to '+r.invited+' people.':'Meeting created, but the invitation email could not be sent. Share the Meet link yourself.');
   await loadDetail(openId);loadList();
 }
 async function fetchTranscript(id){
@@ -273,7 +273,7 @@ async function fetchTranscript(id){
   const r=await callMeeting({action:'transcript',meeting_id:id});
   busy='';
   if(!r.ok)toast(r.error);
-  else toast(r.transcript==='ready'?'Transcript saved.':r.transcript==='waiting'?'Zoom has not finished the transcript yet. Try again in a few minutes.':'Zoom produced no transcript for this meeting.');
+  else toast(r.transcript==='ready'?'Transcript saved.':r.transcript==='waiting'?'Google Meet has not finished the transcript yet. Try again in a few minutes.':'Google Meet produced no transcript for this meeting.');
   await loadDetail(openId);
 }
 async function cancelMeeting(id){

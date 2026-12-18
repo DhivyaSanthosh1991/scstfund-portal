@@ -1,15 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import nodemailer from "npm:nodemailer@6.9.16";
 
-// BDD meetings on Zoom.
-//   POST {action:"create",     application_id, starts_at, duration_min, topic?, extra_emails?}   -> creates the Zoom meeting, saves it, emails the invitation
-//   POST {action:"transcript", meeting_id}                                                      -> fetches the transcript from Zoom now
-//   POST {action:"cancel",     meeting_id}                                                      -> cancels the meeting
-//   POST ?hook=zoom                                                                              -> Zoom webhook (recording.transcript_completed): saves the transcript automatically
+// BDD meetings on Google Meet (created through Google Calendar, so Google also sends the invitations).
+//   POST {action:"create",     application_id, starts_at, duration_min, topic?, extra_emails?}   -> creates the Calendar event with a Meet link, turns on auto record + transcript, saves it
+//   POST {action:"transcript", meeting_id}                                                      -> fetches the transcript from Google Meet now
+//   POST {action:"cancel",     meeting_id}                                                      -> cancels the meeting (Google tells the invitees)
+//   POST ?hook=sync  (header x-sync-token)                                                      -> optional scheduled job: fetches transcripts of finished meetings
 // Callers: signed-in fund-team members, or the BDD partner assigned to that startup (checked in the database).
-// Secrets: ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_HOST_EMAIL, ZOOM_WEBHOOK_SECRET (for the webhook),
-//          SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS (+ optional SMTP_FROM_NAME).
+// Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN (the scstfund@ account, authorised once), SYNC_TOKEN (only for the scheduled job).
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -18,92 +16,157 @@ const CORS = {
 };
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MAX_TRANSCRIPT = 600_000;
+const MEET_CODE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
-// ---------- Zoom ----------
+// ---------- Google ----------
 class NotConfigured extends Error {}
-async function zoomToken(): Promise<string> {
-  const acc = Deno.env.get("ZOOM_ACCOUNT_ID"), id = Deno.env.get("ZOOM_CLIENT_ID"), sec = Deno.env.get("ZOOM_CLIENT_SECRET");
-  if (!acc || !id || !sec) throw new NotConfigured("Zoom is not set up yet");
-  const r = await fetch(`https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${encodeURIComponent(acc)}`, {
-    method: "POST", headers: { Authorization: "Basic " + btoa(`${id}:${sec}`) },
+let cached: { tok: string; exp: number } | null = null;
+async function googleToken(): Promise<string> {
+  const id = Deno.env.get("GOOGLE_CLIENT_ID"), sec = Deno.env.get("GOOGLE_CLIENT_SECRET"), rt = Deno.env.get("GOOGLE_REFRESH_TOKEN");
+  if (!id || !sec || !rt) throw new NotConfigured("Google Meet is not set up yet");
+  if (cached && cached.exp > Date.now() + 60_000) return cached.tok;
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: id, client_secret: sec, refresh_token: rt, grant_type: "refresh_token" }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) {
-    console.error("zoom token", r.status, j?.reason || j?.error);
-    throw new Error("Zoom refused the sign-in. Check the Zoom account ID, client ID and client secret.");
+    console.error("google token", r.status, j?.error, j?.error_description);
+    throw new Error("Google refused the sign-in. The connection to the scstfund account may need to be authorised again.");
   }
-  return j.access_token as string;
+  cached = { tok: j.access_token as string, exp: Date.now() + Number(j.expires_in || 3000) * 1000 };
+  return cached.tok;
 }
-async function zoomCreate(tok: string, topic: string, startsAt: Date, minutes: number) {
-  const host = Deno.env.get("ZOOM_HOST_EMAIL");
-  if (!host) throw new NotConfigured("Zoom host is not set up yet");
-  const r = await fetch(`https://api.zoom.us/v2/users/${encodeURIComponent(host)}/meetings`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      topic, type: 2, start_time: startsAt.toISOString().replace(/\.\d{3}Z$/, "Z"), duration: minutes, timezone: "Asia/Kolkata",
-      settings: { auto_recording: "cloud", join_before_host: false, waiting_room: true, mute_upon_entry: true, approval_type: 2, audio: "both" },
-    }),
+async function g(method: string, url: string, tok: string, body?: unknown): Promise<{ status: number; data: any }> {
+  const r = await fetch(url, {
+    method, headers: { Authorization: `Bearer ${tok}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
   });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    console.error("zoom create", r.status, j?.code, j?.message);
-    throw new Error(j?.message ? `Zoom could not create the meeting: ${j.message}` : "Zoom could not create the meeting.");
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 404 && r.status !== 410) {
+    console.error("google", method, url.split("?")[0], r.status, data?.error?.status, data?.error?.message);
   }
-  return { id: String(j.id), join_url: String(j.join_url) };
+  return { status: r.status, data };
 }
-async function zoomCancel(tok: string, id: string) {
-  const r = await fetch(`https://api.zoom.us/v2/meetings/${encodeURIComponent(id)}?schedule_for_reminder=false`, { method: "DELETE", headers: { Authorization: `Bearer ${tok}` } });
-  if (!r.ok && r.status !== 404) {
-    const j = await r.json().catch(() => ({}));
-    console.error("zoom cancel", r.status, j?.code);
-    throw new Error("Zoom could not cancel the meeting.");
+
+async function createMeeting(topic: string, start: Date, minutes: number, emails: string[], description: string) {
+  const tok = await googleToken();
+  const end = new Date(start.getTime() + minutes * 60000);
+  const { status, data } = await g("POST",
+    "https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all", tok, {
+      summary: topic, description,
+      start: { dateTime: start.toISOString(), timeZone: "Asia/Kolkata" },
+      end: { dateTime: end.toISOString(), timeZone: "Asia/Kolkata" },
+      attendees: emails.map((email) => ({ email })),
+      guestsCanModify: false, guestsCanInviteOthers: false,
+      conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } },
+    });
+  if (status < 200 || status >= 300) {
+    throw new Error(data?.error?.message ? `Google Calendar could not create the meeting: ${data.error.message}` : "Google Calendar could not create the meeting.");
+  }
+  let ev = data;
+  for (let i = 0; i < 5 && !(ev.hangoutLink && ev.conferenceData?.conferenceId); i++) {
+    await new Promise((r) => setTimeout(r, 1200));
+    const again = await g("GET", `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(ev.id)}?conferenceDataVersion=1`, tok);
+    if (again.status === 200) ev = again.data;
+  }
+  const code = String(ev.conferenceData?.conferenceId || "");
+  const link = String(ev.hangoutLink || "");
+  if (!MEET_CODE.test(code) || !link.startsWith("https://")) {
+    try { await g("DELETE", `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(ev.id)}?sendUpdates=none`, tok); } catch { /* best effort */ }
+    throw new Error("Google did not give a Meet link for this meeting. Try again.");
+  }
+  return { event_id: String(ev.id), meeting_code: code, join_url: link };
+}
+
+// Asks Meet to record and transcribe by itself. Returns false when Google refuses (for example the Workspace edition does not include it).
+async function enableAutoCapture(code: string): Promise<boolean> {
+  try {
+    const tok = await googleToken();
+    const sp = await g("GET", `https://meet.googleapis.com/v2/spaces/${encodeURIComponent(code)}`, tok);
+    if (sp.status !== 200 || !sp.data?.name) return false;
+    const up = await g("PATCH", `https://meet.googleapis.com/v2/${sp.data.name}?updateMask=config.artifactConfig`, tok, {
+      config: { artifactConfig: { recordingConfig: { autoRecordingGeneration: "ON" }, transcriptionConfig: { autoTranscriptionGeneration: "ON" } } },
+    });
+    return up.status === 200;
+  } catch (e) {
+    if (e instanceof NotConfigured) throw e;
+    console.error("auto capture", (e as Error).message);
+    return false;
   }
 }
-function vttToText(vtt: string): string {
+
+async function cancelMeeting(eventId: string) {
+  const tok = await googleToken();
+  const r = await g("DELETE", `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}?sendUpdates=all`, tok);
+  if (r.status >= 300 && r.status !== 404 && r.status !== 410) throw new Error("Google Calendar could not cancel the meeting.");
+}
+
+// ---------- Transcript ----------
+type Entry = { participant?: string; text?: string; startTime?: string };
+function hms(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+}
+function formatEntries(entries: Entry[], names: Record<string, string>, startedAt: string | undefined): string {
+  const t0 = startedAt ? Date.parse(startedAt) : NaN;
   const out: string[] = [];
-  for (const block of vtt.replace(/\r/g, "").split(/\n\n+/)) {
-    const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
-    const ti = lines.findIndex((l) => /-->/.test(l));
-    if (ti < 0) continue;
-    const m = lines[ti].match(/^(?:(\d{1,2}):)?(\d{2}):(\d{2})/);
-    const stamp = m ? `${(m[1] || "0").padStart(2, "0")}:${m[2]}:${m[3]}` : "";
-    const text = lines.slice(ti + 1).join(" ");
-    if (text) out.push(`[${stamp}] ${text}`);
+  for (const e of entries) {
+    const text = String(e.text || "").trim();
+    if (!text) continue;
+    const t = Date.parse(e.startTime || "");
+    const stamp = !isNaN(t) && !isNaN(t0) ? hms((t - t0) / 1000) : "00:00:00";
+    const who = (e.participant && names[e.participant]) || "Participant";
+    out.push(`[${stamp}] ${who}: ${text}`);
   }
   return out.join("\n");
 }
-// Returns the transcript text, "waiting" (not produced yet) or "none" (this meeting has no transcript file).
-async function zoomTranscript(zoomId: string, downloadToken?: string, tok?: string): Promise<string | "waiting" | "none"> {
-  let token = tok;
-  let files: Array<Record<string, string>> = [];
-  try {
-    token = token || await zoomToken();
-    const r = await fetch(`https://api.zoom.us/v2/meetings/${encodeURIComponent(zoomId)}/recordings`, { headers: { Authorization: `Bearer ${token}` } });
-    if (r.status === 404) return "waiting";
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { console.error("zoom recordings", r.status, j?.code); if (!downloadToken) throw new Error("Zoom could not list the recording."); }
-    files = j.recording_files || [];
-  } catch (e) {
-    if (e instanceof NotConfigured || !downloadToken) throw e;
+async function pages(url: string, tok: string, key: string): Promise<any[]> {
+  const all: any[] = [];
+  let token = "";
+  for (let i = 0; i < 60; i++) {
+    const r = await g("GET", url + (token ? `&pageToken=${encodeURIComponent(token)}` : ""), tok);
+    if (r.status === 404) return all;
+    if (r.status !== 200) throw new Error("Google Meet would not share the transcript. Check that the Meet connection has the transcript permission.");
+    all.push(...(r.data?.[key] || []));
+    token = r.data?.nextPageToken || "";
+    if (!token) break;
   }
-  const f = files.find((x) => x.file_type === "TRANSCRIPT" || x.recording_type === "audio_transcript");
-  if (!f) return files.length ? "none" : "waiting";
-  if (f.status && f.status !== "completed") return "waiting";
-  const urls: Array<[string, Record<string, string>]> = [];
-  if (token) urls.push([f.download_url, { Authorization: `Bearer ${token}` }]);
-  if (downloadToken) urls.push([f.download_url + (f.download_url.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(downloadToken), {}]);
-  for (const [u, h] of urls) {
-    const d = await fetch(u, { headers: h });
-    if (d.ok) return vttToText(await d.text()).slice(0, MAX_TRANSCRIPT) || "none";
-    console.error("zoom download", d.status);
+  return all;
+}
+// Returns the transcript text, "waiting" (not produced yet) or "none" (the meeting has no transcript).
+async function meetTranscript(code: string): Promise<string | "waiting" | "none"> {
+  const tok = await googleToken();
+  const filter = encodeURIComponent(`space.meeting_code = "${code}"`);
+  const records = (await pages(`https://meet.googleapis.com/v2/conferenceRecords?filter=${filter}&pageSize=20`, tok, "conferenceRecords"))
+    .sort((a, b) => Date.parse(a.startTime || "") - Date.parse(b.startTime || ""));
+  if (!records.length) return "waiting";
+  const parts: string[] = [];
+  let sawTranscript = false;
+  let latestEnd = 0;
+  for (const rec of records) {
+    if (!rec.endTime) return "waiting";
+    latestEnd = Math.max(latestEnd, Date.parse(rec.endTime));
+    const trs = await pages(`https://meet.googleapis.com/v2/${rec.name}/transcripts?pageSize=20`, tok, "transcripts");
+    for (const tr of trs) {
+      if (tr.state === "STARTED") return "waiting";
+      sawTranscript = true;
+      const names: Record<string, string> = {};
+      for (const p of await pages(`https://meet.googleapis.com/v2/${rec.name}/participants?pageSize=250`, tok, "participants")) {
+        names[p.name] = p.signedinUser?.displayName || p.anonymousUser?.displayName || p.phoneUser?.displayName || "Participant";
+      }
+      const entries = await pages(`https://meet.googleapis.com/v2/${tr.name}/entries?pageSize=100`, tok, "transcriptEntries");
+      const text = formatEntries(entries, names, rec.startTime);
+      if (text) parts.push(records.length > 1 ? `--- Session starting ${rec.startTime} ---\n${text}` : text);
+    }
   }
-  throw new Error("Zoom would not release the transcript file.");
+  if (!sawTranscript) return Date.now() - latestEnd < 20 * 60000 ? "waiting" : "none";
+  const full = parts.join("\n\n").slice(0, MAX_TRANSCRIPT);
+  return full || "none";
 }
 async function saveTranscript(meetingId: string, r: string) {
   if (r === "waiting") { await admin.from("bdd_meetings").update({ transcript_status: "waiting" }).eq("id", meetingId).neq("transcript_status", "ready"); return "waiting"; }
@@ -112,72 +175,41 @@ async function saveTranscript(meetingId: string, r: string) {
   return "ready";
 }
 
-// ---------- Email ----------
-async function sendInvite(args: { to: string[]; subject: string; lines: string[]; start: Date; minutes: number; joinUrl: string; uid: string }): Promise<boolean> {
-  const host = Deno.env.get("SMTP_HOST"), user = Deno.env.get("SMTP_USER"), pass = Deno.env.get("SMTP_PASS");
-  const port = Number(Deno.env.get("SMTP_PORT") || "465");
-  if (!host || !user || !pass || !args.to.length) return false;
-  const fromName = Deno.env.get("SMTP_FROM_NAME") || "TN SC/ST Startup Fund";
-  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  const end = new Date(args.start.getTime() + args.minutes * 60000);
-  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//StartupTN//SCST Fund//EN", "METHOD:REQUEST", "BEGIN:VEVENT", `UID:${args.uid}@scstfund`,
-    `DTSTAMP:${fmt(new Date())}`, `DTSTART:${fmt(args.start)}`, `DTEND:${fmt(end)}`, `SUMMARY:${args.subject.replace(/[\r\n,;]/g, " ")}`,
-    `LOCATION:${args.joinUrl}`, `DESCRIPTION:Join: ${args.joinUrl}`, `ORGANIZER;CN=${fromName}:mailto:${user}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
-  try {
-    const tx = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
-    await tx.sendMail({
-      from: `"${fromName}" <${user}>`, to: args.to, replyTo: user, subject: args.subject,
-      text: args.lines.join("\n"),
-      html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#1b2430">${args.lines.map((l) => (l === "" ? "<br>" : `<div>${esc(l)}</div>`)).join("")}</div>`,
-      icalEvent: { method: "REQUEST", content: ics },
-    });
-    return true;
-  } catch (e) {
-    console.error("smtp", (e as Error).message);
-    return false;
-  }
+// ---------- Scheduled sync (optional) ----------
+function sameToken(a: string, b: string): boolean {
+  if (a.length !== b.length || !a.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
 }
-
-// ---------- Webhook ----------
-async function hmacHex(key: string, msg: string) {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
-  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-async function webhook(req: Request): Promise<Response> {
-  const secret = Deno.env.get("ZOOM_WEBHOOK_SECRET");
-  if (!secret) return json({ error: "Webhook is not set up." }, 503);
-  const raw = await req.text();
-  let body: any = {};
-  try { body = JSON.parse(raw); } catch { return json({ error: "Bad request." }, 400); }
-  if (body.event === "endpoint.url_validation") {
-    const plain = String(body.payload?.plainToken || "");
-    return json({ plainToken: plain, encryptedToken: await hmacHex(secret, plain) });
-  }
-  const ts = req.headers.get("x-zm-request-timestamp") || "";
-  const sig = req.headers.get("x-zm-signature") || "";
-  const expect = "v0=" + await hmacHex(secret, `v0:${ts}:${raw}`);
-  const fresh = Math.abs(Date.now() / 1000 - Number(ts)) < 600;
-  if (!fresh || sig.length !== expect.length || sig !== expect) return json({ error: "Invalid signature." }, 401);
-  if (body.event === "recording.transcript_completed" || body.event === "recording.completed") {
-    const o = body.payload?.object || {};
-    const zid = String(o.id || "");
-    const { data: m } = await admin.from("bdd_meetings").select("id, transcript_status").eq("zoom_meeting_id", zid).maybeSingle();
-    if (m && m.transcript_status !== "ready") {
-      try {
-        const r = await zoomTranscript(zid, body.download_token || o.download_token);
-        await saveTranscript(m.id, r === "none" && body.event === "recording.completed" ? "waiting" : r);
-      } catch (e) { console.error("webhook transcript", (e as Error).message); }
+async function sync(req: Request): Promise<Response> {
+  const secret = Deno.env.get("SYNC_TOKEN") || "";
+  if (secret.length < 24) return json({ error: "The scheduled check is not set up." }, 503);
+  if (!sameToken(req.headers.get("x-sync-token") || "", secret)) return json({ error: "Not allowed." }, 401);
+  const now = Date.now();
+  const { data: rows } = await admin.from("bdd_meetings")
+    .select("id, meeting_code, starts_at, duration_min")
+    .eq("status", "scheduled").in("transcript_status", ["none", "waiting"]).not("meeting_code", "is", null)
+    .gt("starts_at", new Date(now - 28 * 86400000).toISOString()).limit(100);
+  let checked = 0, ready = 0;
+  for (const m of rows || []) {
+    if (Date.parse(m.starts_at) + (m.duration_min + 5) * 60000 > now) continue;
+    checked++;
+    try {
+      if ((await saveTranscript(m.id, await meetTranscript(m.meeting_code))) === "ready") ready++;
+    } catch (e) {
+      if (e instanceof NotConfigured) return json({ error: "Google Meet is not connected yet." }, 503);
+      console.error("sync", m.id, (e as Error).message);
     }
   }
-  return json({ ok: true });
+  return json({ ok: true, checked, ready });
 }
 
 // ---------- Main ----------
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (new URL(req.url).searchParams.get("hook") === "zoom") return webhook(req);
+  if (new URL(req.url).searchParams.get("hook") === "sync") return sync(req);
 
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u } = await admin.auth.getUser(token);
@@ -211,51 +243,40 @@ Deno.serve(async (req) => {
         if (EMAIL.test(v) && v.length < 200) emails.add(v);
       }
 
-      const tok = await zoomToken();
-      const z = await zoomCreate(tok, topic, start, minutes);
+      const description = `Business due diligence discussion for ${a.legal_name} (${a.app_no}), TN SC/ST Startup Fund.\n\nThe meeting will be recorded and transcribed so that the discussion can be reviewed by the fund team.\n\nTN SC/ST Startup Fund team, StartupTN`;
+      const m = await createMeeting(`TN SC/ST Startup Fund: ${topic}`.slice(0, 250), start, minutes, [...emails], description);
+      const capture = await enableAutoCapture(m.meeting_code);
       const { data: row, error: ie } = await admin.from("bdd_meetings").insert({
         application_id: app, partner_id: may === "partner" ? uid : null, topic, starts_at: start.toISOString(), duration_min: minutes,
-        zoom_meeting_id: z.id, join_url: z.join_url, invited_emails: [...emails], created_by: uid,
+        event_id: m.event_id, meeting_code: m.meeting_code, join_url: m.join_url, invited_emails: [...emails], created_by: uid,
         transcript_status: "none",
       }).select("id").single();
       if (ie || !row) {
         console.error("insert meeting", ie?.message);
-        try { await zoomCancel(tok, z.id); } catch { /* best effort */ }
+        try { await cancelMeeting(m.event_id); } catch { /* best effort */ }
         return json({ error: "The meeting could not be saved." }, 500);
       }
-      const when = start.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
-      const emailed = await sendInvite({
-        to: [...emails], subject: `TN SC/ST Startup Fund: ${topic}`, start, minutes, joinUrl: z.join_url, uid: row.id,
-        lines: [
-          "Dear all,", "",
-          `You are invited to a business due diligence discussion for ${a.legal_name} (${a.app_no}), as part of the TN SC/ST Startup Fund process.`, "",
-          `When: ${when} IST (${minutes} minutes)`, `Join on Zoom: ${z.join_url}`, "",
-          "The meeting will be recorded and transcribed so that the discussion can be reviewed by the fund team.", "",
-          "Regards,", "TN SC/ST Startup Fund team", "StartupTN",
-        ],
-      });
-      return json({ ok: true, meeting_id: row.id, join_url: z.join_url, emailed, invited: emails.size });
+      return json({ ok: true, meeting_id: row.id, join_url: m.join_url, emailed: emails.size > 0, invited: emails.size, auto_capture: capture });
     }
 
     if (b.action === "transcript" || b.action === "cancel") {
-      const { data: m } = await admin.from("bdd_meetings").select("id, application_id, zoom_meeting_id, status, transcript_status").eq("id", String(b.meeting_id || "")).maybeSingle();
+      const { data: m } = await admin.from("bdd_meetings").select("id, application_id, event_id, meeting_code, status, transcript_status").eq("id", String(b.meeting_id || "")).maybeSingle();
       if (!m) return json({ error: "Meeting not found." }, 404);
       const { data: may } = await admin.rpc("bdd_may_manage", { p_user: uid, p_app: m.application_id });
       if (!may) return json({ error: "You are not assigned to this startup." }, 403);
       if (b.action === "cancel") {
         if (m.status !== "scheduled") return json({ error: "Only a scheduled meeting can be cancelled." }, 400);
-        if (m.zoom_meeting_id) await zoomCancel(await zoomToken(), m.zoom_meeting_id);
+        if (m.event_id) await cancelMeeting(m.event_id);
         await admin.from("bdd_meetings").update({ status: "cancelled" }).eq("id", m.id);
         return json({ ok: true });
       }
       if (m.transcript_status === "ready") return json({ ok: true, transcript: "ready" });
-      if (!m.zoom_meeting_id) return json({ error: "This meeting has no Zoom id." }, 400);
-      const r = await zoomTranscript(m.zoom_meeting_id);
-      return json({ ok: true, transcript: await saveTranscript(m.id, r) });
+      if (!m.meeting_code) return json({ error: "This meeting has no Google Meet code." }, 400);
+      return json({ ok: true, transcript: await saveTranscript(m.id, await meetTranscript(m.meeting_code)) });
     }
     return json({ error: "Bad request." }, 400);
   } catch (e) {
-    if (e instanceof NotConfigured) return json({ error: "Zoom is not connected yet. Ask the admin to finish the Zoom setup.", code: "zoom_not_configured" }, 503);
+    if (e instanceof NotConfigured) return json({ error: "Google Meet is not connected yet. Ask the admin to finish the Google Meet setup.", code: "meet_not_configured" }, 503);
     console.error("bdd-meeting", (e as Error).message);
     return json({ error: (e as Error).message || "Something went wrong." }, 502);
   }

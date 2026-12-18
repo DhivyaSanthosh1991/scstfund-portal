@@ -170,8 +170,23 @@ The sheet contains applicants' names, phone numbers, emails and the fund team's 
 
 ## Stage 4: Business due diligence (BDD)
 
-- `supabase/stage4.sql` (also appended to `schema.sql`): BDD partner role, invitations, assignments, Zoom meetings, partner reports, access rules and audit entries.
+- `supabase/stage4.sql` (also appended to `schema.sql`): BDD partner role, invitations, assignments, meetings, partner reports, access rules and audit entries.
 - `web/bdd/`: the partner page. Partners sign in with a one-time code and see only the startups assigned to them.
 - Review page: a **BDD partners** tab (admin) to add or remove partners; the BDD step assigns partners, shows meetings and transcripts, and lets the fund team accept, send back or reject the partner's report.
-- `supabase/functions/bdd-meeting`: creates the Zoom meeting, emails the invitation and saves the transcript. Secrets (set in Supabase, never in chat or the website): `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`, `ZOOM_HOST_EMAIL`, and `ZOOM_WEBHOOK_SECRET` if the Zoom transcript-completed event is used (webhook URL: the function URL with `?hook=zoom`). Deploy with JWT verification off (the function checks the caller itself).
-- Zoom account needs cloud recording with audio transcripts turned on.
+- `supabase/functions/bdd-meeting`: creates a Google Meet through Google Calendar (Google sends the invitations to the founders, the partner and anyone added), asks Meet to record and transcribe automatically, and saves the transcript. Deploy with JWT verification off (the function checks the caller itself).
+
+### Google Meet setup (one time, done by whoever administers the startuptn.in Google Workspace)
+
+1. In Google Cloud (a project under the startuptn.in organisation): enable **Google Calendar API** and **Google Meet REST API**.
+2. OAuth consent screen: user type **Internal**. Add these scopes: `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/meetings.space.settings`, `https://www.googleapis.com/auth/meetings.space.readonly`.
+3. Credentials: create an **OAuth client ID** of type Web application, with the redirect URI `https://developers.google.com/oauthplayground`.
+4. Open the OAuth Playground, click the gear, tick "Use your own OAuth credentials", and enter the client ID and secret. Enter the three scopes above, authorise while signed in as **scstfund@startuptn.in**, click "Exchange authorization code for tokens" and copy the **refresh token**.
+5. In Supabase (Project Settings, Edge Functions, Secrets) add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN`. Never paste them in chat or the website.
+6. In the Google Admin console (Apps, Google Workspace, Google Meet, Meet video settings) make sure recording and transcripts are allowed for the scstfund account. They need a Workspace edition that includes them (for example Business Standard or above).
+7. Meet starts recording and the transcript when someone with permission to record, normally a fund-team member from startuptn.in, joins the meeting.
+
+Transcripts are fetched with the **Get transcript** button, and Google keeps them available through the API for 30 days after the meeting, so fetch them within that time.
+
+Optional: fetch finished transcripts automatically. Add a Supabase secret `SYNC_TOKEN` (30 or more random characters) and, in Supabase Cron, an HTTP request every 15 minutes to `https://<project>.supabase.co/functions/v1/bdd-meeting?hook=sync` (method POST) with the header `x-sync-token` set to the same value.
+
+If Google later says the connection was refused, repeat step 4 to get a new refresh token and update the secret.

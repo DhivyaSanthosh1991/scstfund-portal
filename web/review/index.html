@@ -618,8 +618,8 @@ function bddBody(a){
     ${cur?(pick.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="min-width:220px"><span>Assign a partner</span><select id="bdd-pick">${pick.map(p=>`<option value="${esc(p.user_id)}">${esc(p.full_name||p.email)}</option>`).join('')}</select></label><button class="btn btn-primary" data-act="bdd-assign">Assign</button></div>
       <p class="hint" style="margin:6px 0 0">The partner signs in at <span class="mono">/bdd/</span> and sees only the startups assigned to them.</p>`
       :`<p class="hint" style="margin:0">${partners.rows.length?'Every partner is already assigned.':'No BDD partners yet.'}${isAdmin()?' Add one under the <b>BDD partners</b> tab.':' Ask an admin to add a BDD partner.'}</p>`):''}`;
-  const ms=x.meetings.length?`<div class="eyebrow" style="margin:16px 0 8px">Zoom meetings</div><div style="display:flex;flex-direction:column;gap:6px">${x.meetings.map(m=>`<div style="border:1px solid var(--line-soft);border-radius:var(--r);padding:8px 12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
-      <span><b>${esc(m.topic)}</b> <span class="hint">· ${esc(new Date(m.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}))} IST · ${esc(m.status)}</span>${m.join_url&&m.status!=='cancelled'?` · <a href="${esc(m.join_url)}" target="_blank" rel="noopener">Zoom link</a>`:''}</span>
+  const ms=x.meetings.length?`<div class="eyebrow" style="margin:16px 0 8px">Google Meet meetings</div><div style="display:flex;flex-direction:column;gap:6px">${x.meetings.map(m=>`<div style="border:1px solid var(--line-soft);border-radius:var(--r);padding:8px 12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <span><b>${esc(m.topic)}</b> <span class="hint">· ${esc(new Date(m.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}))} IST · ${esc(m.status)}</span>${m.join_url&&m.status!=='cancelled'?` · <a href="${esc(m.join_url)}" target="_blank" rel="noopener">Meet link</a>`:''}</span>
       <span style="display:flex;gap:6px;align-items:center">${m.transcript_status==='ready'?`<button class="btn btn-sm" data-act="bdd-tview" data-mid="${esc(m.id)}">Read transcript</button>`:`<span class="hint">${m.transcript_status==='waiting'?'Transcript in progress':m.transcript_status==='unavailable'?'No transcript':''}</span>${m.status==='scheduled'&&new Date(m.starts_at)<new Date()?`<button class="btn btn-sm" data-act="bdd-tfetch" data-mid="${esc(m.id)}">Get transcript</button>`:''}`}</span></div>`).join('')}</div>`:'';
   const r=x.report;const doc=r&&(a.documents||[]).find(d=>d.id===r.report_doc_id);
   const rp=r?`<div class="eyebrow" style="margin:16px 0 8px">Partner's outcome and report</div>
@@ -803,11 +803,11 @@ async function bddTranscript(id){
   if(!tview)return;tview.text=error?'Could not load the transcript.':(data||'(empty)');renderAll();
 }
 async function bddFetchTranscript(a,id){
-  toast('Asking Zoom for the transcript…');
+  toast('Asking Google Meet for the transcript…');
   const {data,error}=await sb.functions.invoke('bdd-meeting',{body:{action:'transcript',meeting_id:id}});
   let msg='';if(error){try{const j=await error.context.json();msg=j&&j.error||'';}catch(_){}}else if(!data||!data.ok)msg=(data&&data.error)||'';
-  if(error||!data||!data.ok){toast(msg||'Could not reach Zoom. Try again.');return;}
-  toast(data.transcript==='ready'?'Transcript saved.':data.transcript==='waiting'?'Zoom has not finished the transcript yet.':'Zoom produced no transcript for this meeting.');
+  if(error||!data||!data.ok){toast(msg||'Could not reach Google Meet. Try again.');return;}
+  toast(data.transcript==='ready'?'Transcript saved.':data.transcript==='waiting'?'Google Meet has not finished the transcript yet.':'Google Meet produced no transcript for this meeting.');
   await loadBdd(a.id);
 }
 async function invitePartner(){

@@ -1,8 +1,8 @@
 -- =====================================================================
 -- Stage 4: Business due diligence (BDD) with outside partners
 --   * BDD partners sign in individually and see ONLY the startups assigned to them
---   * Zoom meetings are created by the portal (edge function bdd-meeting) and the
---     transcript is saved back against the meeting
+--   * Google Meet meetings are created by the portal (edge function bdd-meeting, through
+--     Google Calendar) and the transcript is saved back against the meeting
 --   * The partner records an outcome (selected / rejected / deferred) and uploads the
 --     detailed report. This is a recommendation: the fund team confirms it, which moves
 --     the application to the Investment Committee, closes it, or sends it back.
@@ -64,7 +64,8 @@ create table if not exists public.bdd_meetings (
   topic            text not null,
   starts_at        timestamptz not null,
   duration_min     integer not null default 60 check (duration_min between 15 and 480),
-  zoom_meeting_id  text,
+  event_id         text,
+  meeting_code     text,
   join_url         text,
   status           text not null default 'scheduled' check (status in ('scheduled','held','cancelled')),
   transcript_status text not null default 'none' check (transcript_status in ('none','waiting','ready','unavailable')),
@@ -75,7 +76,7 @@ create table if not exists public.bdd_meetings (
   created_at       timestamptz not null default now()
 );
 create index if not exists bdd_meet_app_idx on public.bdd_meetings(application_id, starts_at desc);
-create index if not exists bdd_meet_zoom_idx on public.bdd_meetings(zoom_meeting_id);
+create index if not exists bdd_meet_code_idx on public.bdd_meetings(meeting_code);
 
 create table if not exists public.bdd_reports (
   application_id  uuid primary key references public.applications(id) on delete cascade,
@@ -177,8 +178,8 @@ create or replace function private.audit_bdd_meeting() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
-    perform private.audit_event('bdd.meeting_scheduled', 'Zoom meeting scheduled for ' || to_char(new.starts_at at time zone 'Asia/Kolkata', 'DD Mon YYYY HH24:MI') || ' IST',
-      new.application_id, new.created_by, jsonb_build_object('topic', new.topic, 'zoom_meeting_id', new.zoom_meeting_id));
+    perform private.audit_event('bdd.meeting_scheduled', 'Meeting scheduled for ' || to_char(new.starts_at at time zone 'Asia/Kolkata', 'DD Mon YYYY HH24:MI') || ' IST',
+      new.application_id, new.created_by, jsonb_build_object('topic', new.topic, 'meeting_code', new.meeting_code));
   elsif new.transcript_status is distinct from old.transcript_status and new.transcript_status = 'ready' then
     perform private.audit_event('bdd.transcript_saved', 'Meeting transcript saved', new.application_id, null, jsonb_build_object('meeting', new.id));
   elsif new.status is distinct from old.status then
