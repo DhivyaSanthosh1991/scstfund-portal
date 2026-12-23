@@ -549,5 +549,128 @@ await as(S, async () => {
   ok(v.rows.length === 1 && v.rows[0].actor_role === 'bdd_partner', 'the partner opening a document is recorded by name');
 });
 
+
+// ---------------------------------------------------------------------
+// Stage 5: document requests, AI drafts, a different person confirms
+// ---------------------------------------------------------------------
+await db.exec(`update reviews set stage='bdd', status='active', closed_reason=null where application_id='${appId}'; delete from bdd_reports where application_id='${appId}';`);
+let rq1, rq2;
+await as(S, async () => {
+  rq1 = (await q(`select bdd_req_add($1,'Audited financials FY24-25','Signed by the CA') id`, [appId])).rows[0].id;
+  rq2 = (await q(`select bdd_req_add($1,'GST returns, last 12 months',null) id`, [appId])).rows[0].id;
+  const short = await err(q(`select bdd_req_add($1,'x',null)`, [appId]));
+  ok(short && /what the startup should upload/.test(short), 'a request needs a title');
+  await q(`select bdd_req_update($1,'Audited financials FY24-25 and FY23-24','Signed by the CA')`, [rq1]);
+  const t = await q(`select title from bdd_doc_requests where id=$1`, [rq1]);
+  ok(/FY23-24/.test(t.rows[0].title), 'a request can be edited before it is sent');
+});
+await as(A, async () => {
+  const none = await q(`select * from bdd_doc_requests`);
+  ok(none.rows.length === 0, 'the startup cannot see requests until they are approved');
+  const up = await err(q(`insert into documents(application_id,kind,path,file_name,request_id) values ($1,'bdd_requested','${A}/${appId}/bddreq-1-a.pdf','a.pdf',$2)`, [appId, rq1]));
+  ok(up !== null, 'the startup cannot attach a document to an unapproved request');
+});
+await as(P1, async () => {
+  const e = await err(q(`select bdd_req_add($1,'Anything',null)`, [appId]));
+  ok(e && /Not allowed/.test(e), 'a BDD partner cannot add requests');
+});
+await as(S, async () => {
+  const n = (await q(`select bdd_req_approve($1) n`, [appId])).rows[0].n;
+  ok(n === 2, 'approving sends all proposed requests');
+  const again = await err(q(`select bdd_req_approve($1)`, [appId]));
+  ok(again && /no new requests/.test(again), 'nothing left to approve the second time');
+  const edit = await err(q(`select bdd_req_update($1,'Changed title','x')`, [rq1]));
+  ok(edit && /not yet sent/.test(edit), 'an approved request can no longer be edited, only withdrawn');
+});
+await as(A, async () => {
+  const l = await q(`select title, status from bdd_doc_requests order by position`);
+  ok(l.rows.length === 2 && l.rows.every(r => r.status === 'approved'), 'the startup sees the approved requests');
+  const ob = await q(`select applicant_note from bdd_doc_requests`);
+  ok(ob.rows.length === 2, 'the startup can read only the request fields');
+  const goodPath = `${A}/${appId}/bddreq-1-fin.pdf`;
+  const so = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs',$1)`, [goodPath]));
+  ok(so === null, 'the startup can upload a file for an approved request while at BDD');
+  await q(`insert into documents(application_id,kind,path,file_name,size_bytes,request_id) values ($1,'bdd_requested',$2,'fin.pdf',1000,$3)`, [appId, goodPath, rq1]);
+  const wrongKind = await err(q(`insert into documents(application_id,kind,path,file_name,request_id) values ($1,'pitch_deck','${A}/${appId}/bddreq-2-x.pdf','x.pdf',$2)`, [appId, rq1]));
+  ok(wrongKind !== null, 'the startup cannot use the request upload route for other document kinds');
+  const wrongUser = await err(q(`insert into storage.objects(bucket_id,name) values ('application-docs','${B}/${appId}/bddreq-9-x.pdf')`));
+  ok(wrongUser !== null, 'the startup cannot upload into someone else\'s folder');
+  await q(`select bdd_req_reply($1,'Will send GST returns on Monday')`, [rq2]);
+  const n = await q(`select applicant_note from bdd_doc_requests where id=$1`, [rq2]);
+  ok(/Monday/.test(n.rows[0].applicant_note), 'the startup can leave a note on a request');
+  const upd = await q(`update bdd_doc_requests set title='hacked' returning 1`);
+  ok(upd.rows.length === 0, 'the startup cannot edit requests directly');
+});
+await as(B, async () => {
+  const r = await q(`select * from bdd_doc_requests`);
+  ok(r.rows.length === 0, 'another applicant cannot see these requests');
+  const e = await err(q(`select bdd_req_reply($1,'hi')`, [rq1]));
+  ok(e && /Not allowed/.test(e), 'another applicant cannot reply');
+});
+await as(S, async () => {
+  const d = await q(`select count(*)::int n from audit_log where action='document.requested_upload'`);
+  ok(d.rows[0].n === 1, 'the startup\'s upload is recorded in the audit trail');
+  await q(`select bdd_req_drop($1)`, [rq2]);
+});
+await as(A, async () => {
+  const l = await q(`select title from bdd_doc_requests`);
+  ok(l.rows.length === 1, 'a withdrawn request disappears for the startup');
+});
+
+// AI draft: written by the edge function (service role), edited and submitted by the fund team
+const draft = { snapshot: { startup: 'Kaveri Agro' }, scores: [{ score: 99, interpretation: 'strong' }, { score: -4 }, { score: 5 }, { score: 15 }, { score: 'x' }, { score: 10 }, { score: 5 }, { score: 7 }, { score: 7 }, { score: 6 }] };
+await db.exec(`insert into bdd_ai_runs(application_id, kind, status, requested_by, model, output) values ('${appId}','report','done','${S}','claude-test','{}')`);
+await db.query(`insert into bdd_ai_drafts(application_id, report) values ($1,$2::jsonb)`, [appId, JSON.stringify(draft)]);
+const REV2 = '88888888-8888-8888-8888-888888888888';
+await db.exec(`insert into auth.users values ('${REV2}','r2@startuptn.in'); insert into staff(user_id,email,full_name,role) values ('${REV2}','r2@startuptn.in','Second Reviewer','reviewer');`);
+await as(S, async () => {
+  const none = await err(q(`select bdd_ai_save($1,'[]'::jsonb)`, [appId]));
+  ok(none !== null, 'a report must be an object');
+  const r = await q(`select bdd_ai_save($1,$2::jsonb) r`, [appId, JSON.stringify(draft)]);
+  // 15 + 0 + 5 + 15 + 0 + 10 + 5 + 7 + 7 + 6 = 70
+  ok(r.rows[0].r.total === 70 && r.rows[0].r.tier === 'B', 'scores are clamped to each maximum and totalled by the database (70 = tier B)');
+  const sc = (await q(`select report->'scores' s from bdd_ai_drafts where application_id=$1`, [appId])).rows[0].s;
+  ok(sc.length === 10 && sc[0].max === 15 && sc[0].score === 15 && sc[7].max === 7, 'the maximums come from the fixed matrix, not from the AI');
+  const nr = await err(q(`select bdd_ai_submit($1,'selected',1500000,'Good traction',false)`, [appId]));
+  ok(nr && /read the whole report/.test(nr), 'the preparer must confirm they read the whole report');
+  const nm = await err(q(`select bdd_ai_submit($1,'selected',null,'Good traction',true)`, [appId]));
+  ok(nm && /funding/.test(nm), 'a selected outcome needs a recommended amount');
+  await q(`select bdd_ai_submit($1,'selected',1500000,'Good traction, books need audit',true)`, [appId]);
+  const rp = await q(`select source, prepared_by, partner_id, status from bdd_reports where application_id=$1`, [appId]);
+  ok(rp.rows[0].source === 'ai' && rp.rows[0].prepared_by === S && rp.rows[0].partner_id === null && rp.rows[0].status === 'submitted', 'the AI report is stored as submitted, prepared by the signed-in person');
+  const self = await err(q(`select bdd_decide($1,'accept',null)`, [appId]));
+  ok(self && /different team member/.test(self), 'the person who prepared an AI report cannot confirm it');
+});
+await as(P1, async () => {
+  const e = await err(q(`select bdd_ai_submit($1,'selected',1,'x',true)`, [appId]));
+  ok(e && /Not allowed/.test(e), 'a BDD partner cannot submit an AI report');
+  const r = await q(`select * from bdd_ai_drafts`); ok(r.rows.length === 0, 'partners cannot read AI drafts');
+});
+await as(A, async () => {
+  const r = await q(`select * from bdd_ai_drafts`); const u = await q(`select * from bdd_ai_runs`); const g = await q(`select * from bdd_ai_digests`);
+  ok(r.rows.length === 0 && u.rows.length === 0 && g.rows.length === 0, 'applicants cannot read AI drafts, runs or digests');
+});
+await as(REV2, async () => {
+  await q(`select bdd_decide($1,'accept',null)`, [appId]);
+  const st = await q(`select stage, data->'bdd'->>'partner' p, data->'bdd'->>'outcome' o from reviews where application_id=$1`, [appId]);
+  ok(st.rows[0].stage === 'ic' && /AI analyst, prepared by Staff One/.test(st.rows[0].p) && st.rows[0].o === 'selected', 'a different team member confirms: moves to IC and the record names who prepared it');
+});
+await as(S, async () => {
+  const a = await q(`select action from audit_log where action in ('bdd.ai_started','bdd.ai_edited','bdd.requests_approved','bdd.request_dropped','bdd.report_submitted')`);
+  const acts = a.rows.map(r => r.action);
+  ok(['bdd.ai_started','bdd.ai_edited','bdd.requests_approved','bdd.request_dropped'].every(x => acts.includes(x)), 'AI runs, edits and request approvals are in the audit trail');
+  await db.exec(`update reviews set stage='bdd', status='active' where application_id='${appId}'`);
+});
+// a partner submitting later replaces an AI report's source
+await db.exec(`update bdd_reports set status='returned' where application_id='${appId}'`);
+await as(P1, async () => {
+  const noFile2 = await err(q(`select bdd_submit_report($1,'deferred',null,'Partner view',null,null,null)`, [appId]));
+  ok(noFile2 && /Upload the detailed report/.test(noFile2), 'a partner replacing an AI report must upload their own report file');
+  await q(`select bdd_submit_report($1,'deferred',null,'Partner view','bdd/${appId}/partner2.pdf','partner2.pdf',500)`, [appId]);
+  const rp = await q(`select source, prepared_by from bdd_reports`);
+  ok(rp.rows.length === 0, 'partners still cannot read bdd_reports directly');
+});
+ok((await db.query(`select source, prepared_by from bdd_reports where application_id=$1`, [appId])).rows[0].source === 'partner', 'a partner resubmission resets the report source to partner');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

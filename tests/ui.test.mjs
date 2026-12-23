@@ -687,5 +687,186 @@ console.log('BDD partner page: access');
   ok(!!r.d.getElementById('auth-form') && /invited/.test(r.d.getElementById('main').textContent), 'signed-out visitors see the partner sign-in');
 }
 
+
+// ================= REVIEW: AI BDD ANALYST =================
+console.log('Review: AI BDD analyst, document requests, AI report');
+{
+  const now = new Date().toISOString();
+  const REPORT = {
+    snapshot: { startup: 'Cauvery Foods', headline: 'A food processor with early revenue.', basis: 'Application and 2 documents.' },
+    credibility_gate: { status: 'Needs verification', reasons: ['KYC pending'] }, venture_scale: 3, venture_scale_note: 'Regional',
+    eligibility: [{ criterion: 'SC/ST equity above 51%', status: 'Likely met', evidence: 'Cap table', action: 'Confirm with MOA' }],
+    story: 'Story text', data_room: [{ item: 'Audited financials', status: 'Received', note: '' }], validation: [{ area: 'Problem', status: 'Partially validated', evidence: 'Founders only' }],
+    scores: ['Founder quality and execution:15', 'Problem strength:10', 'Customer and ICP clarity:10', 'Evidence and traction:15', 'Market opportunity:10', 'Business model:10', 'Unit economics and path to profit:10', 'Competition and defensibility:7', 'Financial discipline:7', 'Funding ask, use of funds and milestones:6']
+      .map(x => { const [area, max] = x.split(':'); return { area, max: Number(max), score: Math.round(Number(max) * 0.6), interpretation: 'why ' + area, evidence: 'ev' }; }),
+    total: 60, tier: 'C', product_and_market: 'PM', business_and_finance: 'BF', funding_ask: 'FA',
+    risks: [{ area: 'Concentration', level: 'High', observation: 'One customer', action: 'Get contracts' }], inconsistencies: [{ issue: 'CIN differs', sources: 'MOA vs FS' }],
+    recommendation: { outcome: 'selected', recommended_amount: 2000000, rationale: 'Good', conditions: ['KYC'], next_step: 'Proceed' },
+    roadmap: [{ window: 'Days 1-30', actions: ['Collect KYC'] }], pending_verification: ['Site visit'], evidence_reviewed: [{ name: 'fs.pdf', note: 'finances' }],
+    flags: ['The draft recommends selection but the score puts this startup in tier C (60/100). Check the recommendation before confirming.'],
+    generated: { model: 'claude-test', at: now, documents: 2, meetings: 1 }
+  };
+  const tables = {
+    staff: [{ user_id: 'u-staff', email: 's@startuptn.in', full_name: 'Priya', role: 'reviewer' }],
+    applications: [{ id: 'C1', status: 'submitted', fy: FY, app_no: 'SCST-2026-0011', legal_name: 'Cauvery Foods', applicant_name: 'Owner', mobile: '9', district: 'Salem', submitted_at: now, applicant_email: 'o@x.in',
+      revenue_history: [], funds_raised: [], utilisation: [], milestones: [], ask_amount: 1, consent_at: now }],
+    founders: [], documents: [
+      { id: 'DA', application_id: 'C1', kind: 'financials', path: 'u/C1/fs.pdf', file_name: 'fs.pdf', uploaded_by_staff: false },
+      { id: 'DB', application_id: 'C1', kind: 'pitch_deck', path: 'u/C1/deck.pdf', file_name: 'deck.pdf', uploaded_by_staff: false }],
+    reviews: [{ application_id: 'C1', stage: 'bdd', status: 'active', stage_since: now, data: {}, updated_at: now }],
+    activity: [], notifications: [], bdd_assignments: [], bdd_reports: [], bdd_invites: [],
+    bdd_meetings: [{ id: 'M9', application_id: 'C1', topic: 'BDD call', starts_at: now, duration_min: 60, join_url: 'https://meet.google.com/abc-defg-hij', status: 'held', transcript_status: 'ready', transcript_at: now }],
+    bdd_ai_runs: [], bdd_ai_digests: [], bdd_doc_requests: [], bdd_ai_drafts: []
+  };
+  const calls = [];
+  const rpc = async (name, args, t) => {
+    calls.push([name, args]);
+    if (name === 'bdd_req_add') { t.bdd_doc_requests.push({ id: 'Q' + (t.bdd_doc_requests.length + 1), application_id: args.p_app, title: args.p_title, detail: args.p_detail, status: 'proposed', source: 'staff', position: 9 }); return { data: 'x', error: null }; }
+    if (name === 'bdd_req_update') { const r = t.bdd_doc_requests.find(x => x.id === args.p_id); r.title = args.p_title; r.detail = args.p_detail; return { data: null, error: null }; }
+    if (name === 'bdd_req_drop') { const r = t.bdd_doc_requests.find(x => x.id === args.p_id); r.status = 'dropped'; return { data: null, error: null }; }
+    if (name === 'bdd_req_approve') { t.bdd_doc_requests.forEach(r => { if (r.status === 'proposed') r.status = 'approved'; }); return { data: 2, error: null }; }
+    if (name === 'bdd_ai_save') { const r = args.p_report; const tot = r.scores.reduce((s, x) => s + x.score, 0); t.bdd_ai_drafts[0].report = r; return { data: { total: tot, tier: tot >= 80 ? 'A' : tot >= 65 ? 'B' : tot >= 50 ? 'C' : 'D' }, error: null }; }
+    if (name === 'bdd_ai_submit') {
+      if (!args.p_reviewed) return { error: { message: 'Confirm that you have read the whole report' } };
+      t.bdd_reports.push({ application_id: 'C1', partner_id: null, outcome: args.p_outcome, recommended_amount: args.p_amount, observations: args.p_observations, status: 'submitted', submitted_at: now, source: 'ai', prepared_by: 'u-staff', report_doc_id: null });
+      return { data: null, error: null };
+    }
+    return {};
+  };
+  const invoke = async (n, a) => {
+    calls.push(['fn:' + n, a.body]);
+    if (n === 'bdd-ai') {
+      const k = a.body.action;
+      if (k === 'digest') { tables.bdd_ai_runs.push({ application_id: 'C1', id: 'r1', kind: 'digest', status: 'done', started_at: now, finished_at: now, output: { read: 2, remaining: 0 }, inputs: {} }); tables.documents.filter(x => !x.uploaded_by_staff && !tables.bdd_ai_digests.some(g => g.document_id === x.id)).forEach(x => tables.bdd_ai_digests.push({ application_id: 'C1', document_id: x.id, digest: { readable: x.id !== 'DB' } })); }
+      if (k === 'brief') tables.bdd_ai_runs.push({ application_id: 'C1', id: 'r2', kind: 'brief', status: 'done', started_at: now, finished_at: now, output: { summary: 'Brief summary <b>x</b>', strengths: ['Strong founder'], concerns: [{ concern: 'Debt', why_it_matters: 'Cash' }], red_flags: [], questions: [{ area: 'Finance', question: 'What is your burn?' }], documents_to_ask_for: [] }, inputs: {} });
+      if (k === 'requests') { tables.bdd_ai_runs.push({ application_id: 'C1', id: 'r3', kind: 'requests', status: 'done', started_at: now, finished_at: now, output: { proposed: 1 }, inputs: {} }); tables.bdd_doc_requests.push({ id: 'Q1', application_id: 'C1', title: 'GST returns', detail: '12 months Why: verify revenue', status: 'proposed', source: 'ai', position: 1 }); }
+      if (k === 'notes') tables.bdd_ai_runs.push({ application_id: 'C1', id: 'r4', kind: 'notes', status: 'done', subject_id: a.body.meeting_id, started_at: now, finished_at: now, output: { summary: 'They discussed pricing', key_points: ['Pricing'], claims: [{ topic: 'Customers', claim: '40 customers', support: 'Stated only' }], commitments: [], documents_mentioned: [], concerns: [], follow_up_questions: [] }, inputs: {} });
+      if (k === 'report') { tables.bdd_ai_runs.push({ application_id: 'C1', id: 'r5', kind: 'report', status: 'done', started_at: now, finished_at: now, output: {}, inputs: {} }); tables.bdd_ai_drafts.push({ application_id: 'C1', report: JSON.parse(JSON.stringify(REPORT)), total: 60, tier: 'C', generated_at: now, edited_by: null, edited_at: null }); }
+      return { data: { ok: true, run_id: 'r' }, error: null };
+    }
+    return { data: { ok: true }, error: null };
+  };
+  const mock = makeMock(tables, { user: { id: 'u-staff', email: 's@startuptn.in' }, defaults: {}, rpc, invoke });
+  const { w, d, errors } = await load('review/index.html', mock);
+  let opened = null; w.open = () => { opened = { html: '', document: { open() {}, write(h) { opened.html += h; }, close() {} }, focus() {}, print() {} }; return opened; };
+  await tick(150);
+  click(w, d.querySelector('[data-open="C1"]')); await tick(150);
+  const dr = () => d.querySelector('.drawer');
+  ok(/AI BDD analyst/.test(dr().textContent) && /AI-generated, checked by people/.test(dr().textContent), 'the BDD step shows the AI analyst panel, labelled as AI');
+  ok(/Anthropic/.test(dr().textContent) && /cannot visit the startup/.test(dr().textContent), 'the panel says what the AI cannot do and that documents go to Anthropic');
+  ok(!!dr().querySelector('[data-act="ai-report"]') && dr().querySelector('[data-act="ai-report"]').disabled, 'drafting the report is disabled until the documents are read');
+  ok(/0 of 2 documents read/.test(dr().textContent), 'it counts the documents read');
+  click(w, dr().querySelector('[data-act="ai-digest"]')); await tick(150);
+  ok(calls.some(c => c[0] === 'fn:bdd-ai' && c[1].action === 'digest' && c[1].application_id === 'C1'), 'reading starts the AI function for this startup');
+  ok(/2 of 2 documents read/.test(dr().textContent) && /deck\.pdf/.test(dr().textContent) && /Could not be read automatically/.test(dr().textContent), 'unreadable files are named so a person opens them');
+  ok(!dr().querySelector('[data-act="ai-report"]').disabled, 'the report can be drafted once everything is read');
+  click(w, dr().querySelector('[data-act="ai-brief"]')); await tick(150);
+  ok(/Read the brief/.test(dr().textContent) && /What is your burn\?/.test(dr().textContent) && /Strong founder/.test(dr().textContent), 'the brief shows strengths and questions');
+  ok(!/<b>x<\/b>/.test(dr().innerHTML.replace(/&lt;b&gt;x&lt;\/b&gt;/g, '')), 'AI text is escaped, not injected as HTML');
+  click(w, dr().querySelector('[data-act="ai-notes"]')); await tick(150);
+  ok(calls.some(c => c[0] === 'fn:bdd-ai' && c[1].action === 'notes' && c[1].meeting_id === 'M9'), 'meeting notes are requested for that meeting');
+  ok(/They discussed pricing/.test(dr().textContent) && /Stated only/.test(dr().textContent), 'the notes show, with what each claim rests on');
+
+  // document requests
+  click(w, dr().querySelector('[data-act="ai-requests"]')); await tick(150);
+  ok(/Proposed: edit, then send to the startup/.test(dr().textContent) && dr().querySelector('[data-rq="title"]').value === 'GST returns', 'AI-suggested requests appear as editable proposals');
+  setVal(w, dr().querySelector('[data-rq="title"]'), 'GST returns, last 12 months'); await tick(1100);
+  ok(calls.some(c => c[0] === 'bdd_req_update' && c[1].p_id === 'Q1' && c[1].p_title === 'GST returns, last 12 months'), 'editing a proposal saves it');
+  setVal(w, d.getElementById('rq-new-title'), 'Founder KYC'); click(w, dr().querySelector('[data-act="rq-add"]')); await tick(150);
+  ok(calls.some(c => c[0] === 'bdd_req_add' && c[1].p_title === 'Founder KYC'), 'the team can add its own request');
+  ok(/Send these 2 requests to the startup/.test(dr().textContent), 'the send button counts the proposals');
+  click(w, dr().querySelector('[data-act="rq-approve"]')); await tick(200);
+  ok(calls.some(c => c[0] === 'bdd_req_approve') && calls.some(c => c[0] === 'fn:notify-applicant' && c[1].kind === 'bdd_docs' && c[1].application_id === 'C1'), 'approving sends the requests and emails the startup');
+  ok(/Sent to the startup/.test(dr().textContent) && /Not uploaded yet/.test(dr().textContent), 'sent requests show as not uploaded yet');
+  tables.documents.push({ id: 'DC', application_id: 'C1', kind: 'bdd_requested', request_id: 'Q1', path: 'u/C1/bddreq-1-gst.pdf', file_name: 'gst.pdf', uploaded_by_staff: false });
+  tables.bdd_doc_requests.find(r => r.id === 'Q1').applicant_note = 'Return for March is pending';
+  click(w, dr().querySelector('[data-act="ai-requests"]')); await tick(200);
+  ok(!!dr().querySelector('[data-file="u/C1/bddreq-1-gst.pdf"]') && /Return for March is pending/.test(dr().textContent), 'uploaded files and the startup\'s notes show against each request');
+
+  // report draft: the newly uploaded file must be read first
+  ok(dr().querySelector('[data-act="ai-report"]').disabled && /Read the remaining 1 document/.test(dr().textContent), 'a file uploaded after reading blocks the report until it is read');
+  click(w, dr().querySelector('[data-act="ai-digest"]')); await tick(200);
+  click(w, dr().querySelector('[data-act="ai-report"]')); await tick(200);
+  ok(/AI-drafted BDD report/.test(dr().textContent) && /AI-generated draft/.test(dr().textContent), 'the draft is labelled AI-generated');
+  ok(d.getElementById('ai-total').textContent === '60' && d.getElementById('ai-tier').textContent === 'C', 'score and tier show');
+  ok(/tier C \(60\/100\)/.test(dr().querySelector('.ai-flag').textContent), 'the consistency warning is shown');
+  const sc0 = dr().querySelector('[data-ai="scores.0.score"]');
+  ok(sc0 && sc0.max === '15' && sc0.value === '9', 'each score is limited to its maximum');
+  setVal(w, sc0, '99'); await tick(30);
+  ok(sc0.value === '15' && d.getElementById('ai-total').textContent === String(60 - 9 + 15), 'a score above its maximum is capped and the total updates at once');
+  setVal(w, dr().querySelector('[data-ai="scores.3.score"]'), '15'); await tick(30);
+  ok(d.getElementById('ai-total').textContent === '72' && d.getElementById('ai-tier').textContent === 'B', 'raising scores moves the tier');
+  setVal(w, dr().querySelector('[data-ai="story"]'), 'Edited story'); await tick(1500);
+  const sv = calls.filter(c => c[0] === 'bdd_ai_save');
+  ok(sv.length >= 1 && sv[sv.length - 1][1].p_report.story === 'Edited story' && sv[sv.length - 1][1].p_report.scores[0].score === 15, 'edits are saved automatically with the new scores');
+  setVal(w, dr().querySelector('[data-ai="pending_verification"]'), 'Site visit\nBank statement check'); await tick(1500);
+  ok(calls.filter(c => c[0] === 'bdd_ai_save').pop()[1].p_report.pending_verification.length === 2, 'list fields are saved one item per line');
+  click(w, dr().querySelector('[data-act="ai-print"]')); await tick(30);
+  ok(opened && /AI-generated draft/.test(opened.html) && /Edited story/.test(opened.html) && /Fund evaluation matrix/.test(opened.html) && /Still to be verified/.test(opened.html), 'the printable report carries the AI label, the edits and the verification list');
+
+  // submit for confirmation
+  const sub = dr().querySelector('[data-act="ai-submit"]');
+  ok(!!sub && dr().querySelector('[data-aisub="outcome"]').value === 'selected' && /A food processor/.test(dr().querySelector('[data-aisub="obs"]').value), 'the submit box is pre-filled from the draft');
+  click(w, sub); await tick(60);
+  ok(!calls.some(c => c[0] === 'bdd_ai_submit'), 'submitting without ticking that the report was read is blocked');
+  setVal(w, dr().querySelector('[data-aisub="reviewed"]'), true, 'change');
+  setVal(w, dr().querySelector('[data-aisub="amount"]'), '20,00,000');
+  click(w, dr().querySelector('[data-act="ai-submit"]')); await tick(200);
+  const sb2 = calls.find(c => c[0] === 'bdd_ai_submit');
+  ok(sb2 && sb2[1].p_outcome === 'selected' && sb2[1].p_amount === 2000000 && sb2[1].p_reviewed === true && sb2[1].p_app === 'C1', 'the outcome, amount (parsed from 20,00,000) and the read-it confirmation are sent');
+  ok(/Submitted for confirmation/.test(dr().textContent) && /AI-prepared report/.test(dr().textContent) && /Priya/.test(dr().textContent), 'afterwards it shows as submitted and AI-prepared, by the signed-in person');
+  const acc = dr().querySelector('[data-act="bdd_accept"]');
+  ok(acc && acc.disabled && /different team member/.test(dr().textContent), 'the person who prepared it cannot confirm it');
+  ok(!dr().querySelector('[data-act="ai-report"]') || dr().querySelector('[data-act="ai-report"]').disabled === false, 'page still responsive');
+  ok(dr().querySelector('[data-ai="story"]').disabled, 'the draft is locked while it waits for confirmation');
+  ok(errors.length === 0, 'no script errors in the AI analyst: ' + errors.join(' | '));
+}
+
+// ================= APPLY PAGE: REQUESTED DOCUMENTS =================
+console.log('Apply page: documents requested at BDD');
+{
+  const now = new Date().toISOString();
+  const tables = {
+    applications: [{ id: 'E1', applicant_id: 'u-e', applicant_email: 'e@x.in', status: 'submitted', fy: FY, app_no: 'SCST-2026-0012', legal_name: 'Eco Pack', applicant_name: 'Eco Owner', district: 'Erode', submitted_at: now, screening_result: 'selected', screened_at: now, ask_amount: 1, revenue_history: [], funds_raised: [], utilisation: [], milestones: [] }],
+    founders: [], notifications: [{ application_id: 'E1', kind: 'screening', sent_at: now }],
+    documents: [{ id: 'X1', application_id: 'E1', kind: 'bdd_requested', request_id: 'Q1', path: 'u-e/E1/bddreq-1-fs.pdf', file_name: 'fs.pdf', size_bytes: 2048, uploaded_by_staff: false }],
+    bdd_doc_requests: [{ id: 'Q1', application_id: 'E1', title: 'Audited financials', detail: 'Last two years', status: 'approved', position: 1, applicant_note: null },
+                       { id: 'Q2', application_id: 'E1', title: 'GST returns', detail: null, status: 'approved', position: 2, applicant_note: null },
+                       { id: 'Q3', application_id: 'E1', title: 'Secret draft idea', detail: null, status: 'proposed', position: 3 }]
+  };
+  const calls = [];
+  const rpc = async (name, args, t) => { calls.push([name, args]); if (name === 'open_detailed') return { data: { status: 'submitted', submitted_at: now, funding_required: 1, current_stage: 'MVP', revenue_prev_fy: 1, emp_male: 1, fund_use: [] }, error: null }; return { data: null, error: null }; };
+  const mock = makeMock(tables, { user: { id: 'u-e', email: 'e@x.in' }, defaults: {}, rpc });
+  const { w, d, errors } = await load('apply/index.html', mock);
+  await tick(200);
+  const panel = d.getElementById('req-panel');
+  ok(!!panel && /Documents requested by StartupTN/.test(panel.textContent), 'the startup sees the documents requested');
+  ok(/Audited financials/.test(panel.textContent) && /GST returns/.test(panel.textContent) && !/Secret draft idea/.test(panel.textContent), 'only approved requests are shown, not the team\'s proposals');
+  ok(/1 still to upload/.test(panel.textContent), 'it says how many are still to upload');
+  ok(!!panel.querySelector('[data-view="u-e/E1/bddreq-1-fs.pdf"]') && !!panel.querySelector('[data-rmreq="X1"]'), 'an uploaded file is listed with a remove button');
+  const inputs = panel.querySelectorAll('input[type=file]');
+  ok(inputs.length === 2 && inputs[1].dataset.reqdoc === 'Q2', 'each request has its own upload box');
+  const f = new w.File(['%PDF'], 'gst.pdf', { type: 'application/pdf' });
+  Object.defineProperty(inputs[1], 'files', { value: [f], configurable: true });
+  inputs[1].dispatchEvent(new w.Event('change', { bubbles: true })); await tick(200);
+  const ins = tables.documents.find(x => x.file_name === 'gst.pdf');
+  ok(ins && ins.kind === 'bdd_requested' && ins.request_id === 'Q2' && ins.application_id === 'E1', 'the upload is saved against that request');
+  ok(/All uploaded/.test(d.getElementById('req-panel').textContent), 'the banner updates once everything is uploaded');
+  const note = d.querySelector('[data-rqnote="Q2"]');
+  setVal(w, note, 'Will send the March return next week', 'change'); await tick(100);
+  ok(calls.some(c => c[0] === 'bdd_req_reply' && c[1].p_id === 'Q2' && /March/.test(c[1].p_note)), 'a note to the fund team is saved');
+  click(w, d.querySelector('[data-rmreq="X1"]')); await tick(100);
+  ok(!tables.documents.some(x => x.id === 'X1') && /1 still to upload/.test(d.getElementById('req-panel').textContent), 'removing a file reopens that request');
+  ok(errors.length === 0, 'no script errors on the requested-documents panel: ' + errors.join(' | '));
+}
+// no requests, no panel
+{
+  const now = new Date().toISOString();
+  const tables = { applications: [{ id: 'E2', applicant_id: 'u-e', applicant_email: 'e@x.in', status: 'submitted', fy: FY, app_no: 'SCST-2026-0013', legal_name: 'Eco Pack', applicant_name: 'Eco Owner', district: 'Erode', submitted_at: now, ask_amount: 1, revenue_history: [], funds_raised: [], utilisation: [], milestones: [] }], founders: [], notifications: [], documents: [], bdd_doc_requests: [] };
+  const mock = makeMock(tables, { user: { id: 'u-e', email: 'e@x.in' }, defaults: {}, rpc: async () => ({ data: null, error: null }) });
+  const { d } = await load('apply/index.html', mock); await tick(200);
+  ok(!d.getElementById('req-panel'), 'no requested-documents panel when nothing has been requested');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

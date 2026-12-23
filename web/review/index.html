@@ -132,6 +132,24 @@ table.aud td{vertical-align:top}.nowrap{white-space:nowrap}
 ul.chg{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted)}ul.chg li{margin:3px 0;word-break:break-word}
 .ans{white-space:pre-wrap;word-break:break-word}
 @media (prefers-reduced-motion:no-preference){.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(20px);opacity:.6}to{transform:none;opacity:1}}}
+
+.ai-card{margin-top:14px}
+.ai-step{border-top:1px solid var(--line-soft);padding:12px 0}
+.ai-step-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.ai-step-h>div:first-child{flex:1;min-width:220px}
+.ai-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ai-req{border:1px solid var(--line-soft);border-radius:var(--r);padding:10px 12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.ai-req .f{flex:1 1 280px}
+.ai-out{margin-top:8px;padding:10px 12px;background:var(--bg);border:1px solid var(--line-soft);border-radius:var(--r);font-size:13.5px}
+.ai-sec{border:1px solid var(--line-soft);border-radius:var(--r);margin-bottom:8px}
+.ai-sec>summary{cursor:pointer;padding:10px 12px;font-weight:600;font-size:13.5px}
+.ai-sec-b{padding:4px 12px 12px;display:flex;flex-direction:column;gap:10px}
+.ai-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px dashed var(--line-soft);padding-top:10px}
+.ai-row:first-child{border-top:0;padding-top:0}
+.ai-row .wide{grid-column:1/-1}
+.ai-flag{border:1px solid var(--danger);color:var(--danger);border-radius:var(--r);padding:8px 12px;margin-bottom:10px;font-size:13px}
+.ai-sub{margin-top:14px;border-top:2px solid var(--line);padding-top:12px}
+@media (max-width:560px){.ai-row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -223,6 +241,7 @@ async function loadBdd(id){
     sb.from('bdd_meetings').select('id,topic,starts_at,duration_min,join_url,status,transcript_status,transcript_at').eq('application_id',id).order('starts_at',{ascending:false}),
     sb.from('bdd_reports').select('*').eq('application_id',id).maybeSingle()]);
   bdd[id]={assign:(as.data||[]).filter(x=>x.active),meetings:ms.data||[],report:rp.data||null,loaded:true};
+  loadAi(id);
   if(ui.openId===id)renderAll();
 }
 async function loadPartners(){
@@ -608,6 +627,269 @@ function stepBody(a,key){
   }
   return '';
 }
+/* ---------- AI BDD analyst (prepares; the fund team decides) ---------- */
+let ai={};
+const AI_LABEL={digest:'Reading the documents',brief:'Pre-meeting brief',requests:'Document requests',notes:'Meeting notes',report:'Report draft'};
+const TIER_LABEL={A:'High conviction',B:'Promising',C:'Needs significant validation',D:'Not ready'};
+const OUTCOME_LABEL={selected:'Select for funding',deferred:'Defer',rejected:'Reject'};
+function aiX(id){return ai[id]||(ai[id]={runs:[],digests:[],reqs:[],draft:null,edit:null,dirty:false,sub:null,loaded:false});}
+async function loadAi(id){
+  const [rn,dg,rq,df]=await Promise.all([
+    sb.from('bdd_ai_runs').select('id,kind,status,subject_id,started_at,finished_at,output,error,inputs').eq('application_id',id).order('started_at',{ascending:false}).limit(60),
+    sb.from('bdd_ai_digests').select('document_id,digest').eq('application_id',id),
+    sb.from('bdd_doc_requests').select('*').eq('application_id',id).order('position'),
+    sb.from('bdd_ai_drafts').select('*').eq('application_id',id).maybeSingle()]);
+  const x=aiX(id);
+  x.runs=(rn.data||[]).slice().sort((p,q)=>String(q.started_at).localeCompare(String(p.started_at)));
+  x.digests=dg.data||[];x.reqs=rq.data||[];x.draft=df.data||null;x.loaded=true;
+  if(x.draft&&!x.dirty&&!x.saving)x.edit=JSON.parse(JSON.stringify(x.draft.report||{}));
+  if(!x.draft){x.edit=null;}
+  clearTimeout(x.timer);
+  const running=x.runs.some(r=>r.status==='running');
+  if(running)x.timer=setTimeout(()=>loadAi(id),3000);
+  // keep reading until every document has been read (each run reads about eight)
+  const dl=aiLatest(x,'digest');
+  if(x.autoDigest&&!running&&dl){
+    if(dl.status==='done'&&dl.output&&dl.output.remaining>0){const a=byId(id);if(a)aiRun(a,'digest',null,true);}
+    else x.autoDigest=false;
+  }
+  if(!running&&x.reqs.some(r=>r.status==='approved'))await reloadOne(id);
+  if(ui.openId===id)requestRender();
+}
+function aiLatest(x,kind,subject){return (x.runs||[]).find(r=>r.kind===kind&&(subject==null||r.subject_id===subject));}
+async function aiRun(a,kind,extra,quiet){
+  const x=aiX(a.id);
+  if(kind==='digest')x.autoDigest=true;
+  const {data,error}=await sb.functions.invoke('bdd-ai',{body:Object.assign({action:kind,application_id:a.id},extra||{})});
+  let msg='';if(error){try{const j=await error.context.json();msg=j&&j.error||'';}catch(_){}}else if(!data||!data.ok)msg=(data&&data.error)||'';
+  if(error||!data||!data.ok){toast(msg||'Could not start the AI. Try again.');x.autoDigest=false;return;}
+  if(!quiet)toast(data.already?'That is already running.':'Started. This usually takes one to three minutes. You can leave this page open.');
+  await loadAi(a.id);
+}
+const arr=v=>Array.isArray(v)?v.filter(Boolean):[];
+const ul=v=>arr(v).length?`<ul style="margin:4px 0 0;padding-left:18px">${arr(v).map(t=>`<li>${esc(typeof t==='string'?t:JSON.stringify(t))}</li>`).join('')}</ul>`:'<span class="hint">None</span>';
+function briefHtml(o){
+  if(!o)return '';
+  return `<div class="ai-out"><p style="margin:0 0 8px">${esc(o.summary)}</p>
+    <b>Strengths</b>${ul(o.strengths)}
+    <div style="margin-top:8px"><b>Concerns</b>${arr(o.concerns).length?`<ul style="margin:4px 0 0;padding-left:18px">${arr(o.concerns).map(c=>`<li>${esc(c.concern)} <span class="hint">${esc(c.why_it_matters)}</span></li>`).join('')}</ul>`:'<span class="hint"> None</span>'}</div>
+    <div style="margin-top:8px"><b>Red flags</b>${ul(o.red_flags)}</div>
+    <div style="margin-top:8px"><b>Questions for the meeting</b>${arr(o.questions).length?`<ol style="margin:4px 0 0;padding-left:18px">${arr(o.questions).map(q=>`<li><b>${esc(q.area)}:</b> ${esc(q.question)}${q.why?` <span class="hint">${esc(q.why)}</span>`:''}</li>`).join('')}</ol>`:''}</div>
+    ${arr(o.documents_to_ask_for).length?`<div style="margin-top:8px"><b>Worth asking for</b>${ul(o.documents_to_ask_for)}</div>`:''}</div>`;
+}
+function notesHtml(o){
+  if(!o)return '';
+  return `<div class="ai-out"><p style="margin:0 0 8px">${esc(o.summary)}</p><b>Key points</b>${ul(o.key_points)}
+    <div style="margin-top:8px"><b>Claims made</b>${arr(o.claims).length?`<ul style="margin:4px 0 0;padding-left:18px">${arr(o.claims).map(c=>`<li>${esc(c.topic)}: ${esc(c.claim)} <span class="pill" style="--pc:${c.support==='Conflicts with a document'?'var(--danger)':c.support==='Supported by a document'?'var(--ok)':'var(--muted)'}">${esc(c.support)}</span>${c.note?` <span class="hint">${esc(c.note)}</span>`:''}</li>`).join('')}</ul>`:'<span class="hint"> None</span>'}</div>
+    <div style="margin-top:8px"><b>Agreed next steps</b>${ul(o.commitments)}</div>
+    <div style="margin-top:8px"><b>Documents mentioned</b>${ul(o.documents_mentioned)}</div>
+    <div style="margin-top:8px"><b>Concerns</b>${ul(o.concerns)}</div>
+    <div style="margin-top:8px"><b>Still open</b>${ul(o.follow_up_questions)}</div></div>`;
+}
+function runLine(r,idle){
+  if(!r)return `<span class="hint">${idle||'Not run yet'}</span>`;
+  if(r.status==='running')return `<span class="pill" style="--pc:var(--p2)">Working…</span>`;
+  if(r.status==='failed')return `<span class="pill" style="--pc:var(--danger)">Failed</span> <span class="hint">${esc(r.error||'')}</span>`;
+  return `<span class="pill" style="--pc:var(--ok)">Done</span> <span class="hint">${esc(new Date(r.finished_at||r.started_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'numeric',minute:'2-digit',hour12:true}))}</span>`;
+}
+function aiRow(title,desc,right,body){
+  return `<div class="ai-step"><div class="ai-step-h"><div><b>${title}</b><div class="hint">${desc}</div></div><div class="ai-act">${right}</div></div>${body||''}</div>`;
+}
+function reqRows(a,x,cur){
+  const prop=x.reqs.filter(r=>r.status==='proposed'),appr=x.reqs.filter(r=>r.status==='approved');
+  const docsFor=r=>(a.documents||[]).filter(d=>d.request_id===r.id&&!d.uploaded_by_staff);
+  const p=prop.length?`<div class="eyebrow" style="margin:10px 0 6px">Proposed: edit, then send to the startup</div>${prop.map(r=>`<div class="ai-req"><label class="f wide"><span>${r.source==='ai'?'AI suggestion':'Added by the team'}</span><input data-rq="title" data-id="${esc(r.id)}" value="${esc(r.title)}" ${cur?'':'disabled'}></label>
+      <label class="f wide"><textarea data-rq="detail" data-id="${esc(r.id)}" ${cur?'':'disabled'}>${esc(r.detail||'')}</textarea></label>${cur?`<button class="btn btn-sm btn-quiet" data-act="rq-drop" data-id="${esc(r.id)}">Remove</button>`:''}</div>`).join('')}`:'';
+  const add=cur?`<div class="ai-req"><div class="eyebrow" style="margin-bottom:6px">Add a request yourself</div><label class="f wide"><span>Document</span><input id="rq-new-title" placeholder="For example: GST returns, last 12 months"></label><label class="f wide"><span>What exactly is needed (optional)</span><textarea id="rq-new-detail"></textarea></label><button class="btn btn-sm" data-act="rq-add">Add to the list</button></div>`:'';
+  const send=cur&&prop.length?`<div style="margin-top:8px"><button class="btn btn-primary" data-act="rq-approve">Send these ${prop.length} request${prop.length>1?'s':''} to the startup</button> <span class="hint">The startup gets an email and sees the list when they sign in. They can upload the files there.</span></div>`:'';
+  const s=appr.length?`<div class="eyebrow" style="margin:12px 0 6px">Sent to the startup</div><div style="display:flex;flex-direction:column;gap:6px">${appr.map(r=>{const ds=docsFor(r);return `<div class="ai-req"><div><b>${esc(r.title)}</b>${r.detail?`<div class="hint">${esc(r.detail)}</div>`:''}
+      <div style="margin-top:4px">${ds.length?ds.map(d=>fileLink(d.path,d.file_name,d.size_bytes)).join(' · '):'<span class="pill" style="--pc:var(--muted)">Not uploaded yet</span>'}${r.applicant_note?` <span class="hint">Startup's note: ${esc(r.applicant_note)}</span>`:''}</div></div>${cur?`<button class="btn btn-sm btn-quiet" data-act="rq-withdraw" data-id="${esc(r.id)}">Withdraw</button>`:''}</div>`;}).join('')}</div>`:'';
+  return p+add+send+s;
+}
+function aiPanel(a,cur){
+  const x=aiX(a.id);
+  const docs=(a.documents||[]).filter(d=>!d.uploaded_by_staff&&d.kind!=='bdd_report');
+  const read=docs.filter(d=>x.digests.some(g=>g.document_id===d.id));
+  const unread=docs.length-read.length;
+  const bad=x.digests.filter(g=>g.digest&&g.digest.readable===false).map(g=>{const d=docs.find(y=>y.id===g.document_id);return d?d.file_name:'';}).filter(Boolean);
+  const busy=r=>r&&r.status==='running';
+  const rd=aiLatest(x,'digest'),rb=aiLatest(x,'brief'),rr=aiLatest(x,'requests'),rp=aiLatest(x,'report');
+  const btn=(act,label,dis,cls)=>cur?`<button class="btn ${cls||''}" data-act="${act}" ${dis?'disabled':''}>${label}</button>`:'';
+  const meet=(bdd[a.id]&&bdd[a.id].meetings||[]).filter(m=>m.transcript_status==='ready');
+  const notes=meet.length?`<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${meet.map(m=>{const r=aiLatest(x,'notes',m.id);return `<div class="ai-req"><div style="flex:1;min-width:0"><b>${esc(m.topic)}</b> <span class="hint">${fmtDate(m.starts_at)}</span> ${runLine(r,'No notes yet')}
+      ${r&&r.status==='done'?`<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">Read the notes</summary>${notesHtml(r.output)}</details>`:''}</div>${btn('ai-notes',r?'Write again':'Write notes',busy(r),'btn-sm').replace('data-act','data-mid="'+esc(m.id)+'" data-act')}</div>`;}).join('')}</div>`:`<p class="hint" style="margin:8px 0 0">No meeting transcript yet. Once a Google Meet transcript is saved, notes can be written here.</p>`;
+  const reqBody=reqRows(a,x,cur);
+  const head=`<div class="card ai-card"><div class="card-h">AI BDD analyst <span class="pill" style="--pc:var(--p2)">AI-generated, checked by people</span></div>
+    <p class="hint" style="margin:0 0 10px">The AI reads what the startup uploaded and what was said in the meetings, and prepares the work a BDD partner would. It cannot visit the startup, check bank, GST or MCA records, or confirm a document is genuine; the report lists those items for a person to do. Every run is recorded in the audit trail. Documents and answers are sent to Anthropic's Claude to be read.</p>`;
+  const steps=[
+    aiRow('1. Read the documents',docs.length?`${read.length} of ${docs.length} document${docs.length>1?'s':''} read${bad.length?`. Could not be read automatically: ${esc(bad.join(', '))}. Open these yourself.`:''}`:'The startup has not uploaded any documents.',
+      `${runLine(rd,'')} ${btn('ai-digest',unread?'Read '+(read.length?'the remaining ':'')+'documents':'Read again',busy(rd)||!docs.length)}`,''),
+    aiRow('2. Pre-meeting brief','Strengths, concerns, red flags and the questions to ask.',`${runLine(rb,'')} ${btn('ai-brief',rb?'Prepare again':'Prepare the brief',busy(rb))}`,
+      rb&&rb.status==='done'?`<details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Read the brief</summary>${briefHtml(rb.output)}</details>`:''),
+    aiRow('3. Documents to ask for','The AI suggests what to ask this startup for, based on its stage, its claims and the gaps. You edit and approve before the startup sees anything.',`${runLine(rr,'')} ${btn('ai-requests',x.reqs.length?'Suggest again':'Suggest documents',busy(rr))}`,reqBody),
+    aiRow('4. Meeting notes','Written from the saved transcript of each meeting.','',notes),
+    aiRow('5. Draft the BDD report',`Scores the startup on the fund's 100-point matrix and drafts the full report. ${unread?`Read the remaining ${unread} document${unread>1?'s':''} first.`:'It uses everything above.'}`,
+      `${runLine(rp,'')} ${btn('ai-report',x.draft?'Draft again':'Draft the report',busy(rp)||unread>0||!docs.length,'btn-primary')}`,
+      x.draft&&cur&&(!bdd[a.id]||!bdd[a.id].report||bdd[a.id].report.status==='returned')&&x.draft?'<p class="hint" style="margin:6px 0 0">Drafting again replaces the current draft, including your edits.</p>':'')
+  ].join('');
+  return head+steps+'</div>'+reportEditor(a,x,cur);
+}
+
+/* ----- the editable report ----- */
+function setPath(o,p,v){const ks=p.split('.');let c=o;for(let i=0;i<ks.length-1;i++){const k=/^\d+$/.test(ks[i])?Number(ks[i]):ks[i];if(c[k]==null)c[k]=/^\d+$/.test(ks[i+1])?[]:{};c=c[k];}const k=ks[ks.length-1];c[/^\d+$/.test(k)?Number(k):k]=v;}
+function getP(o,p){return p.split('.').reduce((a,k)=>a==null?undefined:a[k],o);}
+const aiT=(p,v,l,o={})=>`<label class="f ${o.wide===false?'':'wide'}"><span>${l}</span><textarea data-ai="${p}" ${o.dis?'disabled':''}>${esc(v==null?'':v)}</textarea></label>`;
+const aiI=(p,v,l,o={})=>`<label class="f"><span>${l}</span><input data-ai="${p}" ${o.num?'data-num="1" type="number" min="0" max="'+o.max+'"':''} value="${esc(v==null?'':v)}" ${o.dis?'disabled':''}></label>`;
+const aiS=(p,v,l,opts,dis)=>`<label class="f"><span>${l}</span><select data-ai="${p}" ${dis?'disabled':''}>${opts.map(s=>`<option ${s===v?'selected':''}>${esc(s)}</option>`).join('')}</select></label>`;
+const aiL=(p,v,l,dis)=>`<label class="f wide"><span>${l} <span class="hint">(one per line)</span></span><textarea data-ai="${p}" data-lines="1" ${dis?'disabled':''}>${esc(arr(v).join('\n'))}</textarea></label>`;
+function sec(title,body,open){return `<details class="ai-sec" ${open?'open':''}><summary>${title}</summary><div class="ai-sec-b">${body}</div></details>`;}
+function reportEditor(a,x,cur){
+  const rep=x.edit;if(!rep)return '';
+  const rpt=(bdd[a.id]||{}).report;
+  const locked=!cur||(rpt&&rpt.status!=='returned');
+  const d=locked;
+  const gen=rep.generated||{};
+  const scores=arr(rep.scores);
+  const rows=(path,items,cols)=>arr(items).map((it,i)=>`<div class="ai-row">${cols.map(c=>c.sel?aiS(`${path}.${i}.${c.k}`,it[c.k],c.l,c.sel,d):c.num?aiI(`${path}.${i}.${c.k}`,it[c.k],c.l,{num:1,max:c.max,dis:d}):aiT(`${path}.${i}.${c.k}`,it[c.k],c.l,{wide:c.wide!==false,dis:d})).join('')}</div>`).join('');
+  const flags=arr(rep.flags);
+  const head=`<div class="card ai-card"><div class="card-h">AI-drafted BDD report <span class="pill" style="--pc:var(--p2)">AI-generated draft</span></div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin-bottom:8px"><div><span class="hint">Score</span> <b id="ai-total" style="font-size:22px">${esc(rep.total)}</b><span class="hint"> / 100</span></div><div><span class="hint">Tier</span> <b id="ai-tier" style="font-size:22px">${esc(rep.tier)}</b> <span class="hint" id="ai-tierl">${esc(TIER_LABEL[rep.tier]||'')}</span></div>
+      <div><span class="hint">Founder credibility gate</span> <b>${esc((rep.credibility_gate||{}).status||'—')}</b></div><div><span class="hint">Venture scale</span> <b>${esc(rep.venture_scale||'—')}</b><span class="hint"> / 5</span></div></div>
+    <p class="hint" style="margin:0 0 8px">Drafted ${esc(fmtDate(gen.at))} by ${esc(gen.model||'AI')} from ${esc(gen.documents??'?')} document(s) and ${esc(gen.meetings??0)} meeting transcript(s). Scores are preliminary and stage-adjusted. They are not an investment decision. ${x.draft&&x.draft.edited_at?`Edited by ${esc(staffList[x.draft.edited_by]||'a team member')} on ${esc(fmtDate(x.draft.edited_at))}.`:'Not edited yet.'} <span id="ai-saved" class="hint"></span></p>
+    ${flags.length?`<div class="ai-flag">${flags.map(f=>`<div>⚠ ${esc(f)}</div>`).join('')}</div>`:''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn btn-sm" data-act="ai-print">Open printable report</button></div>`;
+  const sn=rep.snapshot||{},rc=rep.recommendation||{},cg=rep.credibility_gate||{};
+  const body=[
+    sec('Summary',aiT('snapshot.headline',sn.headline,'The overall picture',{dis:d})+aiT('snapshot.basis',sn.basis,'What this review is based on',{dis:d})+aiS('credibility_gate.status',cg.status,'Founder credibility gate',['Clear','Needs verification','Concern'],d)+aiL('credibility_gate.reasons',cg.reasons,'Reasons',d)+aiI('venture_scale',rep.venture_scale,'Venture scale (1 to 5)',{num:1,max:5,dis:d})+aiT('venture_scale_note',rep.venture_scale_note,'Venture scale: reasoning',{dis:d}),true),
+    sec('Fund eligibility pre-check',rows('eligibility',rep.eligibility,[{k:'criterion',l:'Criterion'},{k:'status',l:'Status',sel:['Met','Likely met','Not evidenced','Not met']},{k:'evidence',l:'Evidence'},{k:'action',l:'Action needed'}])),
+    sec('Startup story',aiT('story',rep.story,'Story',{dis:d})),
+    sec('Data room completeness',rows('data_room',rep.data_room,[{k:'item',l:'Item'},{k:'status',l:'Status',sel:['Received','Partial','Missing','Not applicable']},{k:'note',l:'Note'}])),
+    sec('Validation status',rows('validation',rep.validation,[{k:'area',l:'Area'},{k:'status',l:'Status',sel:['Validated','Partially validated','Not tested']},{k:'evidence',l:'Evidence'}])),
+    sec('Fund evaluation matrix (100 points)',scores.map((s,i)=>`<div class="ai-row"><div class="f wide"><span>${esc(s.area)} <span class="hint">(maximum ${esc(s.max)})</span></span></div>${aiI(`scores.${i}.score`,s.score,'Score',{num:1,max:s.max,dis:d})}${aiT(`scores.${i}.interpretation`,s.interpretation,'Why this score',{dis:d})}${aiT(`scores.${i}.evidence`,s.evidence,'Evidence',{dis:d})}</div>`).join(''),true),
+    sec('Product, market and competition',aiT('product_and_market',rep.product_and_market,'Findings',{dis:d})),
+    sec('Business model and finance',aiT('business_and_finance',rep.business_and_finance,'Findings',{dis:d})),
+    sec('Funding ask and use of funds',aiT('funding_ask',rep.funding_ask,'Findings',{dis:d})),
+    sec('Risk register',rows('risks',rep.risks,[{k:'area',l:'Risk area'},{k:'level',l:'Level',sel:['High','Medium','Low']},{k:'observation',l:'Observation'},{k:'action',l:'Evidence or action needed'}])),
+    sec('Inconsistencies found',rows('inconsistencies',rep.inconsistencies,[{k:'issue',l:'Issue'},{k:'sources',l:'Where it appears'}])),
+    sec('Recommendation',aiS('recommendation.outcome',rc.outcome,'Outcome',['selected','deferred','rejected'],d)+aiT('recommendation.rationale',rc.rationale,'Reasons',{dis:d})+aiL('recommendation.conditions',rc.conditions,'To close before the Investment Committee',d)+aiT('recommendation.next_step',rc.next_step,'Next step',{dis:d}),true),
+    sec('90-day roadmap',arr(rep.roadmap).map((r,i)=>`<div class="ai-row">${aiT(`roadmap.${i}.window`,r.window,'Window',{wide:false,dis:d})}${aiL(`roadmap.${i}.actions`,r.actions,'Actions',d)}</div>`).join('')),
+    sec('Still to be verified by a person',aiL('pending_verification',rep.pending_verification,'Items',d)+aiL('questions_for_next_meeting',rep.questions_for_next_meeting,'Questions for the next meeting',d)),
+    sec('Evidence reviewed',`<ul style="margin:0;padding-left:18px">${arr(rep.evidence_reviewed).map(e=>`<li>${esc(e.name)}${e.note?` <span class="hint">${esc(e.note)}</span>`:''}</li>`).join('')}</ul>`)
+  ].join('');
+  return head+body+aiSubmitBox(a,x,rep,cur,rpt)+'</div>';
+}
+function aiSubmitBox(a,x,rep,cur,rpt){
+  if(!cur)return '';
+  if(rpt&&rpt.status!=='returned'){
+    const mine=rpt.source==='ai'&&rpt.prepared_by===user.id;
+    return `<div class="ai-sub"><b>${rpt.status==='confirmed'?'This report has been confirmed.':'Submitted for confirmation.'}</b>${rpt.status==='submitted'?`<div class="hint" style="margin-top:4px">${mine?'You prepared this report, so a different team member must confirm it.':'Use the buttons below to confirm, send back or reject.'}</div>`:''}</div>`;
+  }
+  const rc=rep.recommendation||{};
+  const s=x.sub||(x.sub={outcome:rc.outcome||'deferred',amount:rc.recommended_amount||'',obs:[(rep.snapshot||{}).headline,rc.rationale].filter(Boolean).join('\n\n').slice(0,4000),reviewed:false});
+  return `<div class="ai-sub"><div class="eyebrow" style="margin-bottom:8px">Submit for confirmation</div>
+    <p class="hint" style="margin:0 0 8px">You prepare it; a different team member confirms it. Confirming moves the startup to the Investment Committee only if they accept it.</p>
+    <div class="grid"><label class="f"><span>Outcome</span><select data-aisub="outcome">${['selected','deferred','rejected'].map(o=>`<option value="${o}" ${s.outcome===o?'selected':''}>${esc(OUTCOME_LABEL[o])}</option>`).join('')}</select></label>
+    <label class="f"><span>Funding recommended (₹)${s.outcome==='selected'?'':' (only if selecting)'}</span><input data-aisub="amount" inputmode="numeric" value="${esc(s.amount)}" ${s.outcome==='selected'?'':'disabled'}></label>
+    <label class="f wide"><span>Key observations (these go to the confirming team member and into the Investment Committee record)</span><textarea data-aisub="obs">${esc(s.obs)}</textarea></label></div>
+    <label class="check" style="margin-top:8px"><input type="checkbox" data-aisub="reviewed" ${s.reviewed?'checked':''}> <span>I have read the whole report and corrected what needed correcting.</span></label>
+    <div style="margin-top:10px"><button class="btn btn-primary" data-act="ai-submit">Submit for confirmation</button></div></div>`;
+}
+let aiSaveTimer=null;
+function aiEdit(el){
+  const a=ui.openId&&byId(ui.openId);if(!a)return;const x=aiX(a.id);if(!x.edit)return;
+  if(el.dataset.aisub){
+    const s=x.sub;if(!s)return;const k=el.dataset.aisub;
+    s[k]=el.type==='checkbox'?el.checked:el.value;
+    if(k==='outcome'&&el.tagName==='SELECT')requestRender();
+    return;
+  }
+  let v=el.value;
+  if(el.dataset.lines)v=v.split('\n').map(t=>t.trim()).filter(Boolean);
+  else if(el.dataset.num){v=v===''?0:Number(v);const mx=Number(el.max);if(isFinite(mx)&&v>mx){v=mx;el.value=mx;}if(v<0){v=0;el.value=0;}}
+  setPath(x.edit,el.dataset.ai,v);x.dirty=true;
+  if(/^scores\.\d+\.score$/.test(el.dataset.ai)){
+    const t=arr(x.edit.scores).reduce((s,r)=>s+(Number(r.score)||0),0);x.edit.total=t;x.edit.tier=t>=80?'A':t>=65?'B':t>=50?'C':'D';
+    const e1=$('ai-total'),e2=$('ai-tier'),e3=$('ai-tierl');if(e1)e1.textContent=t;if(e2)e2.textContent=x.edit.tier;if(e3)e3.textContent=TIER_LABEL[x.edit.tier];
+  }
+  const sv=$('ai-saved');if(sv)sv.textContent='Unsaved changes';
+  clearTimeout(aiSaveTimer);aiSaveTimer=setTimeout(()=>aiSave(a.id),1200);
+}
+async function aiSave(id){
+  const x=aiX(id);clearTimeout(aiSaveTimer);if(!x.edit||!x.dirty)return true;
+  x.saving=true;
+  const {data,error}=await sb.rpc('bdd_ai_save',{p_app:id,p_report:x.edit});
+  x.saving=false;
+  if(error){const sv=$('ai-saved');if(sv)sv.textContent='Could not save';toast(/already confirmed/.test(error.message)?error.message:'Could not save your changes. Check your connection.');return false;}
+  x.dirty=false;if(data){x.edit.total=data.total;x.edit.tier=data.tier;}
+  const sv=$('ai-saved');if(sv)sv.textContent='Saved';
+  return true;
+}
+async function aiSubmit(a){
+  const x=aiX(a.id);const s=x.sub;if(!s)return;
+  if(!s.reviewed){toast('Tick the box to confirm you have read the whole report.');return;}
+  if(!(s.obs||'').trim()){toast('Write the key observations.');return;}
+  const amt=s.outcome==='selected'?Number(String(s.amount).replace(/[^\d.]/g,'')):null;
+  if(s.outcome==='selected'&&!(amt>0)){toast('Enter the funding you recommend.');return;}
+  if(!(await aiSave(a.id)))return;
+  const {error}=await sb.rpc('bdd_ai_submit',{p_app:a.id,p_outcome:s.outcome,p_amount:amt,p_observations:s.obs.trim(),p_reviewed:true});
+  if(error){toast(/read the whole|funding|observations|outcome|not at the BDD|already/i.test(error.message)?error.message:'Could not submit. Reload and try again.');return;}
+  x.sub=null;toast('Submitted. A different team member now confirms it.');
+  await loadBdd(a.id);loadBddSummary();loadLog(a.id,true);
+}
+async function rqAdd(a){
+  const t=($('rq-new-title')||{}).value||'',d=($('rq-new-detail')||{}).value||'';
+  if(t.trim().length<2){toast('Enter what the startup should upload.');return;}
+  const {error}=await sb.rpc('bdd_req_add',{p_app:a.id,p_title:t.trim(),p_detail:d.trim()||null});
+  if(error){toast('Could not add it. Reload and try again.');return;}
+  await loadAi(a.id);
+}
+async function rqDrop(a,id){const {error}=await sb.rpc('bdd_req_drop',{p_id:id});if(error){toast('Could not remove it.');return;}await loadAi(a.id);await reloadOne(a.id);renderAll();}
+async function rqApprove(a){
+  const {data,error}=await sb.rpc('bdd_req_approve',{p_app:a.id});
+  if(error){toast(/no new requests/.test(error.message)?error.message:'Could not send the requests. Reload and try again.');return;}
+  const {data:m,error:me}=await sb.functions.invoke('notify-applicant',{body:{application_id:a.id,kind:'bdd_docs'}});
+  toast(me||!m||!m.ok?'The requests are saved and visible to the startup, but the email could not be sent. Tell them to sign in.':'Sent. The startup has been emailed.');
+  await loadAi(a.id);await loadLog(a.id,true);
+}
+let rqTimer=null;
+function rqEdit(el){
+  const a=ui.openId&&byId(ui.openId);if(!a)return;const x=aiX(a.id);const r=x.reqs.find(y=>y.id===el.dataset.id);if(!r)return;
+  r[el.dataset.rq]=el.value;clearTimeout(rqTimer);
+  rqTimer=setTimeout(async()=>{const {error}=await sb.rpc('bdd_req_update',{p_id:r.id,p_title:r.title,p_detail:r.detail||null});if(error)toast(/upload/.test(error.message)?error.message:'Could not save the request.');},900);
+}
+function reportHtml(rep,a){
+  const e=esc,Lp=arr;const tb=(h,rows)=>`<table><thead><tr>${h.map(c=>`<th>${e(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${e(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const ps=t=>String(t||'').split(/\n+/).filter(Boolean).map(p=>`<p>${e(p)}</p>`).join('');
+  const sn=rep.snapshot||{},rc=rep.recommendation||{},cg=rep.credibility_gate||{};
+  return `<!doctype html><html><head><meta charset="utf-8"><title>BDD report: ${e(a.legal_name)}</title><style>
+  body{font:13px/1.5 Arial,sans-serif;color:#1b2430;margin:28px;max-width:900px}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 6px;border-bottom:1px solid #ccd;padding-bottom:3px}
+  table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #ccd;padding:5px 7px;text-align:left;vertical-align:top;font-size:12px}th{background:#eef2fa}.mark{border:1px solid #c33;color:#a22;padding:6px 10px;margin:10px 0;font-size:12px}.sm{color:#556;font-size:12px}
+  @media print{body{margin:12mm}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
+  <div class="sm">TN SC/ST Startup Fund · StartupTN · CONFIDENTIAL</div><h1>Business due diligence: First Connect report</h1>
+  <div><b>${e(a.legal_name)}</b> · ${e(a.app_no||'')} · Financial year ${e(a.fy||'')}</div>
+  <div class="mark">AI-generated draft. Prepared by ${e((rep.generated||{}).model||'AI')} on ${e(fmtDate((rep.generated||{}).at))} and reviewed by the fund team. Scores are preliminary and stage-adjusted. This is not an investment decision. Items under "Still to be verified" have not been checked.</div>
+  <h2>1. Summary</h2>${tb(['Item','Value'],[['Startup',sn.startup],['Founders',sn.founders],['Stage',sn.stage],['Sector',sn.sector],['Score',rep.total+' / 100'],['Tier',rep.tier+' ('+(TIER_LABEL[rep.tier]||'')+')'],['Founder credibility gate',cg.status],['Venture scale',(rep.venture_scale||'')+' / 5'],['Recommendation',(OUTCOME_LABEL[rc.outcome]||rc.outcome||'')],['Next step',rc.next_step]])}${ps(sn.headline)}${ps(sn.basis)}
+  <h2>2. Fund eligibility pre-check</h2>${tb(['Criterion','Status','Evidence','Action needed'],Lp(rep.eligibility).map(r=>[r.criterion,r.status,r.evidence,r.action]))}
+  <h2>3. Startup story</h2>${ps(rep.story)}
+  <h2>4. Data room completeness</h2>${tb(['Item','Status','Note'],Lp(rep.data_room).map(r=>[r.item,r.status,r.note]))}
+  <h2>5. Validation status</h2>${tb(['Area','Status','Evidence'],Lp(rep.validation).map(r=>[r.area,r.status,r.evidence]))}
+  <h2>6. Product, market and competition</h2>${ps(rep.product_and_market)}
+  <h2>7. Business model and finance</h2>${ps(rep.business_and_finance)}
+  <h2>8. Funding ask and use of funds</h2>${ps(rep.funding_ask)}
+  <h2>9. Fund evaluation matrix</h2>${tb(['Area','Max','Score','Why','Evidence'],Lp(rep.scores).map(r=>[r.area,r.max,r.score,r.interpretation,r.evidence]).concat([['Total','100',rep.total,'Tier '+rep.tier,'']]))}
+  <h2>10. Risk register</h2>${tb(['Risk area','Level','Observation','Evidence or action needed'],Lp(rep.risks).map(r=>[r.area,r.level,r.observation,r.action]))}
+  ${Lp(rep.inconsistencies).length?`<h2>11. Inconsistencies found</h2>${tb(['Issue','Where it appears'],Lp(rep.inconsistencies).map(r=>[r.issue,r.sources]))}`:''}
+  <h2>12. Recommendation</h2>${ps(rc.rationale)}${Lp(rc.conditions).length?`<p><b>To close before the Investment Committee</b></p><ul>${Lp(rc.conditions).map(c=>`<li>${e(c)}</li>`).join('')}</ul>`:''}
+  <h2>13. 90-day roadmap</h2>${Lp(rep.roadmap).map(r=>`<p><b>${e(r.window)}</b></p><ul>${Lp(r.actions).map(c=>`<li>${e(c)}</li>`).join('')}</ul>`).join('')}
+  <h2>14. Still to be verified by a person</h2><ul>${Lp(rep.pending_verification).map(c=>`<li>${e(c)}</li>`).join('')}</ul>
+  <h2>15. Evidence reviewed</h2><ul>${Lp(rep.evidence_reviewed).map(c=>`<li>${e(c.name)}${c.note?' — '+e(c.note):''}</li>`).join('')}</ul></body></html>`;
+}
+function aiPrint(a){
+  const x=aiX(a.id);if(!x.edit)return;
+  const w=window.open('','_blank');if(!w){toast('Allow pop-ups for this page to open the printable report.');return;}
+  w.document.open();w.document.write(reportHtml(x.edit,a));w.document.close();setTimeout(()=>{try{w.focus();w.print();}catch(_){}} ,400);
+}
+
 function bddBody(a){
   const x=bdd[a.id]||{assign:[],meetings:[],report:null,loaded:false};const cur=R(a).stage==='bdd'&&R(a).status==='active';
   const nm=id=>esc(staffList[id]||'Partner');
@@ -622,15 +904,16 @@ function bddBody(a){
       <span><b>${esc(m.topic)}</b> <span class="hint">· ${esc(new Date(m.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}))} IST · ${esc(m.status)}</span>${m.join_url&&m.status!=='cancelled'?` · <a href="${esc(m.join_url)}" target="_blank" rel="noopener">Meet link</a>`:''}</span>
       <span style="display:flex;gap:6px;align-items:center">${m.transcript_status==='ready'?`<button class="btn btn-sm" data-act="bdd-tview" data-mid="${esc(m.id)}">Read transcript</button>`:`<span class="hint">${m.transcript_status==='waiting'?'Transcript in progress':m.transcript_status==='unavailable'?'No transcript':''}</span>${m.status==='scheduled'&&new Date(m.starts_at)<new Date()?`<button class="btn btn-sm" data-act="bdd-tfetch" data-mid="${esc(m.id)}">Get transcript</button>`:''}`}</span></div>`).join('')}</div>`:'';
   const r=x.report;const doc=r&&(a.documents||[]).find(d=>d.id===r.report_doc_id);
-  const rp=r?`<div class="eyebrow" style="margin:16px 0 8px">Partner's outcome and report</div>
+  const isAi=r&&r.source==='ai';const rp=r?`<div class="eyebrow" style="margin:16px 0 8px">${isAi?'AI-prepared report':'Partner\'s outcome and report'}</div>
     <dl class="kv"><dt>Recommendation</dt><dd><b>${esc({selected:'Select for funding',rejected:'Reject',deferred:'Defer'}[r.outcome]||r.outcome)}</b> <span class="pill" style="--pc:${r.status==='confirmed'?'var(--ok)':r.status==='returned'?'var(--danger)':'var(--p2)'}">${esc({submitted:'Awaiting your decision',confirmed:'Confirmed',returned:'Sent back to partner'}[r.status]||r.status)}</span></dd>
-    <dt>By</dt><dd>${esc(staffList[r.partner_id]||'—')} · ${fmtDate(r.submitted_at)}</dd>
+    <dt>${isAi?'Prepared by':'By'}</dt><dd>${esc(isAi?(staffList[r.prepared_by]||'—')+' (AI draft, edited by the team)':(staffList[r.partner_id]||'—'))} · ${fmtDate(r.submitted_at)}</dd>
     ${r.outcome==='selected'?`<dt>Funding recommended</dt><dd class="mono">${inr(r.recommended_amount)}</dd>`:''}
-    <dt>Key observations</dt><dd>${esc(r.observations)}</dd><dt>Report</dt><dd>${doc?fileLink(doc.path,doc.file_name,doc.size_bytes):'—'}</dd>
+    <dt>Key observations</dt><dd>${esc(r.observations)}</dd><dt>Report</dt><dd>${doc?fileLink(doc.path,doc.file_name,doc.size_bytes):isAi?'The AI-drafted report above':'—'}</dd>
     ${r.decision?`<dt>Your decision</dt><dd>${esc({accepted:'Accepted, moved to IC',rejected:'Rejected',returned:'Sent back'}[r.decision]||r.decision)}${r.decision_note?' · '+esc(r.decision_note):''} <span class="hint">${fmtDate(r.decided_at)}</span></dd>`:''}</dl>`:'';
   const manual=`<details style="margin-top:16px"><summary class="hint" style="cursor:pointer">Record the IM manually (partner worked outside the portal)</summary><div class="grid" style="margin-top:10px">${fText(a,'bdd.partner','BDD partner')}${fText(a,'bdd.imReceivedOn','IM received on',{type:'date'})}
       ${fFile(a,'im','Investment Memorandum from BDD partner')}${fNum(a,'bdd.recommendedAmount','Funding recommended in IM (₹)')}${fArea(a,'bdd.observations','Key observations and scope for funding from the IM')}</div></details>`;
-  return pa+ms+rp+(cur?manual:'');
+  const aix=ai[a.id]||{};const showAi=cur||aix.draft||(aix.reqs||[]).length||(aix.runs||[]).length;
+  return pa+ms+(showAi?aiPanel(a,cur):'')+rp+(cur?manual:'');
 }
 function stepActions(a,key){
   const d=D(a),b=d.bdd||{},ic=d.ic||{},ps=d.psc||{},t=d.termSheet||{},dd=d.dd||{},ss=d.ssha||{},r=d.release||{};
@@ -641,6 +924,7 @@ function stepActions(a,key){
     case 'detailed':return [];
     case 'detailed_review':return [A('dr_bdd','Approve — send to BDD','btn-primary',true),A('dr_reject','Reject','btn-danger',true)];
     case 'bdd':{const x=bdd[a.id],rp=x&&x.report;
+      if(rp&&rp.status==='submitted'&&rp.source==='ai'&&rp.prepared_by===user.id)return [A('bdd_accept','Confirm: send to Investment Committee','btn-primary',false,'You prepared this report. A different team member must confirm, send back or reject it.')];
       if(rp&&rp.status==='submitted')return [A('bdd_accept','Accept: send to Investment Committee','btn-primary',true),A('bdd_return','Send back to partner','',true),A('bdd_reject','Reject the startup','btn-danger',true)];
       return [A('b_ic','Send IM to Investment Committee','btn-primary',!!b.imReceivedOn,'Enter the date the IM was received, or wait for the partner\'s report.')];}
     case 'ic':return [A('ic_psc','Recommend to PSC','btn-primary',!!ic.meetingDate,'Enter the IC meeting date.'),A('ic_reject','Reject','btn-danger',true)];
@@ -889,6 +1173,16 @@ document.addEventListener('click',async e=>{
     case 'bdd-unassign':if(a)bddAssign(a,b.dataset.uid,false);return;
     case 'bdd-tview':bddTranscript(b.dataset.mid);return;
     case 'bdd-tfetch':if(a)bddFetchTranscript(a,b.dataset.mid);return;
+    case 'ai-digest':if(a)aiRun(a,'digest');return;
+    case 'ai-brief':if(a)aiRun(a,'brief');return;
+    case 'ai-requests':if(a)aiRun(a,'requests');return;
+    case 'ai-notes':if(a)aiRun(a,'notes',{meeting_id:b.dataset.mid});return;
+    case 'ai-report':if(a)aiRun(a,'report');return;
+    case 'ai-print':if(a)aiPrint(a);return;
+    case 'ai-submit':if(a)aiSubmit(a);return;
+    case 'rq-add':if(a)rqAdd(a);return;
+    case 'rq-drop':case 'rq-withdraw':if(a)rqDrop(a,b.dataset.id);return;
+    case 'rq-approve':if(a)rqApprove(a);return;
     case 'copy':if(a)copyPacket(a,b.dataset.kind);return;
     case 'send_mail':if(a)sendMail(a);return;
     case 'cancel':ui.pending=null;renderAll();return;
@@ -905,6 +1199,8 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target;const a=ui.openId&&byId(ui.openId);
+  if(el.dataset.ai!=null||el.dataset.aisub!=null){aiEdit(el);return;}
+  if(el.dataset.rq){rqEdit(el);return;}
   if(el.dataset.aud){if(el.dataset.aud==='q')return;aud.f[el.dataset.aud]=el.value;loadAudit(true);return;}
   if(el.dataset.sdoc&&a&&el.files&&el.files[0]){uploadStaffDoc(a,el.dataset.sdoc,el.files[0],el);return;}
   if(!el.dataset.path||!a)return;
@@ -920,6 +1216,8 @@ document.addEventListener('pointerdown',()=>{pointerDown=true;},true);
 document.addEventListener('pointerup',()=>{pointerDown=false;if(renderWaiting){renderWaiting=false;setTimeout(renderAll,0);}},true);
 document.addEventListener('pointercancel',()=>{pointerDown=false;},true);
 document.addEventListener('input',e=>{
+  if(e.target.dataset&&(e.target.dataset.ai!=null||e.target.dataset.aisub!=null)){aiEdit(e.target);return;}
+  if(e.target.dataset&&e.target.dataset.rq){rqEdit(e.target);return;}
   if(e.target.id==='q'){ui.q=e.target.value;preserve(renderMain);return;}
   if(e.target.id==='p-email'||e.target.id==='p-name'||e.target.id==='p-firm'){partners.form[e.target.id.slice(2)]=e.target.value;return;}
   if(e.target.dataset&&e.target.dataset.aud==='q'){aud.f.q=e.target.value;clearTimeout(audTimer);audTimer=setTimeout(()=>loadAudit(true),400);}

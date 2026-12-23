@@ -112,7 +112,7 @@ const SECTIONS = [
   {id:'submit', title:'Review & submit', intro:'Check the list below. You can submit once every item is complete. After submitting you cannot edit the application.'}
 ];
 
-let sb=null, user=null, app=null, founders=[], docs=[], notices=[], sec=0, det=null, dsec=0;
+let sb=null, user=null, app=null, founders=[], docs=[], notices=[], sec=0, det=null, dsec=0, reqs=[];
 let authStep='email', authEmail='', authBusy=false, authMsg='';
 let saving=0, saveErr=false, lastSaved=null, submitErr='', submitting=false;
 
@@ -542,7 +542,7 @@ function render(){
   if(!app){root.innerHTML=shell(`<div class="state">Loading your application…</div>`);return;}
   if(app.status==='submitted'){
     if(det&&det.status==='draft'){root.innerHTML=shell(selectedBanner()+layoutHtml(DSECTIONS,dsec,dSectionDone));renderBody();return;}
-    root.innerHTML=shell(det?detailedDoneView():doneView());return;
+    root.innerHTML=shell(reqPanel()+(det?detailedDoneView():doneView()));return;
   }
   root.innerHTML=shell(layoutHtml(SECTIONS,sec,sectionDone));
   renderBody();
@@ -635,6 +635,8 @@ async function loadApp(){
   founders=fr.data||[];docs=dr.data||[];
   notices=[];
   if(app.status==='submitted'){const nr=await sb.from('notifications').select('kind,sent_at').eq('application_id',app.id).order('sent_at',{ascending:false});notices=nr.data||[];}
+  reqs=[];
+  if(app.status==='submitted'){const qr=await sb.from('bdd_doc_requests').select('*').eq('application_id',app.id).order('position');reqs=(qr.data||[]).filter(r=>r.status==='approved');}
   det=null;dsec=0;
   if(app.status==='submitted'&&app.screening_result==='selected'&&isTold()){
     const r=await sb.rpc('open_detailed',{p_id:app.id});
@@ -713,6 +715,46 @@ async function submit(){
   window.scrollTo(0,0);render();
 }
 
+
+/* ---------- documents requested by the BDD team ---------- */
+function reqDocs(r){return docs.filter(d=>d.kind==='bdd_requested'&&d.request_id===r.id);}
+function reqPanel(){
+  if(!reqs.length)return '';
+  const open=reqs.filter(r=>!reqDocs(r).length).length;
+  return `<div class="card" id="req-panel" style="margin-bottom:16px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="pill" style="--pc:var(--${open?'danger':'ok'})">${open?open+' still to upload':'All uploaded'}</span><h2 style="font-size:20px;margin:0">Documents requested by StartupTN</h2></div>
+    <p style="margin:0;color:var(--muted)">As part of the business due diligence, the fund team has asked for the documents below. Upload a PDF, JPG or PNG file (up to ${MAX_MB} MB) against each one. If you do not have a document, write a short note saying why or when you can provide it.</p>
+    ${reqs.map(r=>{const ds=reqDocs(r);return `<div class="file wide"><div class="file-row"><span class="name" style="font-weight:600">${esc(r.title)}</span></div>
+      ${r.detail?`<span class="meta">${esc(r.detail)}</span>`:''}
+      ${ds.map(d=>`<div class="file-row"><button type="button" class="linklike name" data-view="${esc(d.path)}">${esc(d.file_name||'File')}</button><span class="meta">${d.size_bytes?kb(d.size_bytes):''}</span><button type="button" class="btn btn-sm btn-quiet" data-rmreq="${esc(d.id)}">Remove</button></div>`).join('')||'<span class="meta">No file added yet</span>'}
+      <input type="file" accept="${ACCEPT}" data-reqdoc="${esc(r.id)}" aria-label="Add a file for ${esc(r.title)}">
+      <label class="f" style="margin-top:6px"><span>Note to the fund team (optional)</span><textarea data-rqnote="${esc(r.id)}" maxlength="1000">${esc(r.applicant_note||'')}</textarea></label></div>`;}).join('')}
+  </div>`;
+}
+async function uploadReqDoc(rid,file,input){
+  if(!checkFile(file)){input.value='';return;}
+  setSave(1);
+  try{
+    const path=await putFile('bddreq',file);
+    const {data,error}=await sb.from('documents').insert({application_id:app.id,kind:'bdd_requested',path,file_name:file.name,size_bytes:file.size,request_id:rid}).select().single();
+    if(error)throw error;
+    docs.push(data);setSave(-1);toast('Added '+file.name);render();
+  }catch(e){setSave(-1,true);toast('Upload failed. Check your connection and try again.');input.value='';}
+}
+async function removeReqDoc(id){
+  const d=docs.find(x=>x.id===id);if(!d)return;
+  const {error}=await sb.from('documents').delete().eq('id',id);
+  if(error){toast('Could not remove the file.');return;}
+  sb.storage.from(BUCKET).remove([d.path]);docs=docs.filter(x=>x.id!==id);render();
+}
+async function saveReqNote(el){
+  const r=reqs.find(x=>x.id===el.dataset.rqnote);if(!r)return;
+  const v=el.value.trim();if((r.applicant_note||'')===v)return;
+  const {error}=await sb.rpc('bdd_req_reply',{p_id:r.id,p_note:v});
+  if(error){toast('Could not save your note. Try again.');return;}
+  r.applicant_note=v;toast('Note saved');
+}
+
 /* ---------- events ---------- */
 document.addEventListener('submit',async e=>{
   if(e.target.id!=='auth-form')return;e.preventDefault();authMsg='';
@@ -742,6 +784,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.addf){addFounder();return;}
   if(t.dataset.rmf){removeFounder(t.dataset.rmf);return;}
   if(t.dataset.rmdoc){removeDoc(t.dataset.rmdoc);return;}
+  if(t.dataset.rmreq){removeReqDoc(t.dataset.rmreq);return;}
   if(t.dataset.rmcert){removeCert(t.dataset.rmcert);return;}
   if(t.dataset.view){viewFile(t.dataset.view);return;}
   if(t.dataset.submit){submit();return;}
@@ -749,6 +792,7 @@ document.addEventListener('click',async e=>{
 });
 function onEdit(e){
   const el=e.target;if(!app)return;
+  if(el.dataset.rqnote!=null){if(e.type==='change')saveReqNote(el);return;}
   if(el.dataset.fu!=null){if(det&&det.status==='draft')setFundUse(Number(el.dataset.fu),el.dataset.k,el.value);return;}
   if(el.dataset.d){
     if(!det||det.status!=='draft')return;
@@ -775,7 +819,8 @@ document.addEventListener('input',onEdit);
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.type==='file'&&el.files&&el.files[0]){
-    if(el.dataset.doc)uploadDoc(el.dataset.doc,el.files[0],el);
+    if(el.dataset.reqdoc)uploadReqDoc(el.dataset.reqdoc,el.files[0],el);
+    else if(el.dataset.doc)uploadDoc(el.dataset.doc,el.files[0],el);
     else if(el.dataset.cert)uploadCert(el.dataset.cert,el.files[0],el);
     return;
   }

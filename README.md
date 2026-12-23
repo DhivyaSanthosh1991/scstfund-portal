@@ -190,3 +190,15 @@ Transcripts are fetched with the **Get transcript** button, and Google keeps the
 Optional: fetch finished transcripts automatically. Add a Supabase secret `SYNC_TOKEN` (30 or more random characters) and, in Supabase Cron, an HTTP request every 15 minutes to `https://<project>.supabase.co/functions/v1/bdd-meeting?hook=sync` (method POST) with the header `x-sync-token` set to the same value.
 
 If Google later says the connection was refused, repeat step 4 to get a new refresh token and update the secret.
+
+## Stage 5: AI BDD analyst and document requests
+
+- `supabase/stage5.sql` (also appended to `schema.sql`): document requests, the AI's document readings, run log, report drafts, and the rule that a different person confirms an AI-prepared report. **Already applied to the live project. Do not run it again, and do not run `stage4.sql` again.** (Both are safe on a fresh project only.)
+- `supabase/functions/bdd-ai`: the AI analyst. Deploy with JWT verification **off** (the function checks the caller itself). It uses the existing `ANTHROPIC_API_KEY` secret. Optional secret `BDD_AI_MODEL` to change the model (default `claude-sonnet-5-5`).
+- `supabase/functions/notify-applicant`: now also emails the list of requested documents (`bdd_docs`).
+- Review page, BDD step: **AI analyst** panel. Read the documents, pre-meeting brief, propose document requests, meeting notes from a saved transcript, and a full BDD report scored on the 100-point matrix (tiers A 80+, B 65-79, C 50-64, D below 50). Only fund-team reviewers and admins can use it; BDD partners and applicants cannot.
+- Document requests: the AI proposes, the fund team edits and approves, the startup then sees them on its page and uploads against each one.
+- The AI report is a draft. The person who prepares it ticks that they have read all of it and submits it; a different team member confirms, sends back or rejects it. Scores are clamped to the matrix by the database. Every run is in the audit trail.
+- Applicant documents and answers are sent to the Anthropic API to be read. **Add this to the privacy notice** before real applicants use the BDD step.
+- The AI cannot visit the startup, check GST, MCA or bank records, or confirm a document is genuine. The report lists what a person must still verify.
+- Note: the fund brochure says "More than 50%" SC/ST equity; the portal checks "more than 51%", as decided. Align the two.

@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
 
-// Sends the screening result (selected / rejected) to the applicant.
+// Sends an email to the applicant: the screening result (kind "screening") or the documents the BDD team has asked for (kind "bdd_docs").
 // Called from the review page when a fund-team member clicks "Send email".
 // Secrets: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS (+ optional SMTP_FROM_NAME, SITE_URL).
 
@@ -31,13 +31,14 @@ Deno.serve(async (req) => {
 
   let body: { application_id?: string; kind?: string } = {};
   try { body = await req.json(); } catch { /* handled below */ }
-  if (!body.application_id || body.kind !== "screening") return json({ error: "Bad request." }, 400);
+  if (!body.application_id || (body.kind !== "screening" && body.kind !== "bdd_docs")) return json({ error: "Bad request." }, 400);
 
   const { data: a } = await admin
     .from("applications")
     .select("id, app_no, applicant_name, applicant_email, legal_name, screening_result, screening_note")
     .eq("id", body.application_id).maybeSingle();
-  if (!a || !a.screening_result) return json({ error: "No screening decision has been recorded for this application." }, 400);
+  if (!a) return json({ error: "Application not found." }, 404);
+  if (body.kind === "screening" && !a.screening_result) return json({ error: "No screening decision has been recorded for this application." }, 400);
   if (!a.applicant_email) return json({ error: "This application has no email address." }, 400);
 
   // 2. SMTP settings.
@@ -49,6 +50,28 @@ Deno.serve(async (req) => {
 
   // 3. Compose.
   const name = a.applicant_name || "Applicant";
+  if (body.kind === "bdd_docs") {
+    const { data: reqs } = await admin.from("bdd_doc_requests").select("title, detail").eq("application_id", a.id).eq("status", "approved").order("position");
+    if (!reqs || !reqs.length) return json({ error: "No document requests have been sent for this application." }, 400);
+    const subj = `TN SC/ST Startup Fund: documents requested for ${a.app_no}`;
+    const ls: string[] = [`Dear ${name},`, "", `Thank you for taking part in the business due diligence for ${a.legal_name} (${a.app_no}), TN SC/ST Startup Fund.`, "",
+      "To continue, please upload these documents:", ""];
+    reqs.forEach((r, i) => { ls.push(`${i + 1}. ${r.title}`); if (r.detail) ls.push(`   ${r.detail}`); });
+    ls.push("", `1. Open ${site}/apply/`, `2. Sign in with this email address (${a.applicant_email}). We will email you a 6-digit code.`,
+      "3. Your requested documents are listed on the page. Upload a PDF, JPG or PNG file (up to 10 MB each) against each one.",
+      "If you do not have a document, add a short note against it saying why or when you can provide it.", "", "Regards,", "TN SC/ST Startup Fund team", "StartupTN", user);
+    const t2 = ls.join("\n");
+    const h2 = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#1b2430">${ls.map((l) => (l === "" ? "<br>" : `<div>${esc(l)}</div>`)).join("")}</div>`;
+    try {
+      const tx2 = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+      await tx2.sendMail({ from: `"${fromName}" <${user}>`, to: a.applicant_email, replyTo: user, subject: subj, text: t2, html: h2 });
+    } catch (e) {
+      console.error("smtp", (e as Error).message);
+      return json({ error: "The email could not be sent. Check the SMTP settings (host, port, app password) and try again." }, 502);
+    }
+    await admin.from("notifications").insert({ application_id: a.id, kind: "bdd_docs", to_email: a.applicant_email, subject: subj, sent_by: u.user.id });
+    return json({ ok: true, to: a.applicant_email });
+  }
   const note = a.screening_note || "";
   const selected = a.screening_result === "selected";
   const subject = selected
